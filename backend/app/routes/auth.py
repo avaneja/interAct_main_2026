@@ -8,10 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from starlette.responses import RedirectResponse, Response
 
-from app.api.deps import CurrentUser, DbSession
+from app.routes.deps import CurrentUser, DbSession
 from app.core.config import get_settings
-from app.core.oauth import SignInFailed, SignInProviders, get_sign_in_providers
-from app.core.sessions import SESSION_USER
+from app.server.oauth import SignInFailed, SignInProviders, get_sign_in_providers
+from app.server.cookies import SESSION_USER
 from app.models.enums import AuthProvider
 from app.services.accounts import Profile, upsert_user
 

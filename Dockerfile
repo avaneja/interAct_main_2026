@@ -27,4 +27,4 @@ COPY --from=web /web/dist /app/frontend-dist
 USER interact
 EXPOSE 8000
 # Migrations run before each start, so the database always matches the code.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.server.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]

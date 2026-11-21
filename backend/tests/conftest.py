@@ -9,9 +9,9 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from app.core.database import get_db
+from app.server.database import get_db
 from app.core.llm import FakeLLM, get_llm
-from app.main import app
+from app.server.main import app
 from app.models import Base
 
 

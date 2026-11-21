@@ -1,10 +1,10 @@
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.api import auth, documents, sessions
+from app.routes import auth, documents, sessions
 from app.core.config import get_settings
-from app.core.frontend import serve_frontend
-from app.core.sessions import add_session_cookie
+from app.server.frontend import serve_frontend
+from app.server.cookies import add_session_cookie
 from app.services import documents as document_service
 from app.services import interview
 from app.services.state_machine import InvalidTransition

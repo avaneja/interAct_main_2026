@@ -10,7 +10,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.deps import LLM, CurrentUser, DbSession
+from app.routes.deps import LLM, CurrentUser, DbSession
 from app.core.llm import LLMClient
 from app.core.config import get_settings
 from app.core.storage import FileStorage, get_storage

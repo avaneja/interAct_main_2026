@@ -45,7 +45,7 @@ Tests use an in-memory SQLite database and never touch PostgreSQL, except one co
 Start the API at http://127.0.0.1:8000, with the health check at `/api/v1/health`:
 
 ```bash
-uvicorn app.main:app --reload
+uvicorn app.server.main:app --reload
 ```
 
 Open http://127.0.0.1:8000/docs to try every endpoint in the browser. Every sessions endpoint needs a signed-in user and answers 401 otherwise. Users only ever see their own sessions; another user's session answers 404, the same as one that does not exist.

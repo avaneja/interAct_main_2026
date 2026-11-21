@@ -7,7 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, status
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.deps import LLM, CurrentUser, DbSession
+from app.routes.deps import LLM, CurrentUser, DbSession
 from app.models import InterviewSession
 from app.models.enums import SessionState
 from app.schemas import InterviewConfig, InterviewContext, QuestionView

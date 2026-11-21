@@ -7,7 +7,7 @@ import pytest
 
 from app.core.config import get_settings
 from app.core.storage import FileStorage, get_storage
-from app.main import app
+from app.server.main import app
 from app.services import documents as svc
 from app.services.interview import InvalidInput
 

@@ -4,9 +4,9 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.server.database import get_db
 from app.core.llm import LLMClient, get_llm
-from app.core.sessions import SESSION_USER
+from app.server.cookies import SESSION_USER
 from app.models import User
 
 DbSession = Annotated[Session, Depends(get_db)]

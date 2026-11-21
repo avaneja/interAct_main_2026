@@ -161,7 +161,7 @@ def test_the_summary_endpoint_lists_topics_with_their_pages(client, fake_llm, db
     from sqlalchemy.orm import Session
 
     from app.core.storage import get_storage
-    from app.main import app
+    from app.server.main import app
 
     files = FileStorage(tmp_path / "uploads")
     app.dependency_overrides[get_storage] = lambda: files
@@ -188,7 +188,7 @@ SECTIONS = {
 
 def test_topics_in_a_one_chunk_document_show_their_own_pages(client, fake_llm, tmp_path):
     from app.core.storage import get_storage
-    from app.main import app
+    from app.server.main import app
 
     files = FileStorage(tmp_path / "uploads")
     app.dependency_overrides[get_storage] = lambda: files

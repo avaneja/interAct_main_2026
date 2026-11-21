@@ -4,7 +4,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.database import get_db
+from app.server.database import get_db
 
 
 def test_sqlite_test_database_accepts_queries(db_session):
