@@ -14,6 +14,7 @@ const PROBLEM: CodingProblem = {
   statement: 'Return the positions `[i, j]` of two numbers that add up to `target`.',
   constraints: ['2 ≤ len(nums)'],
   params: ['nums', 'target'],
+  kind: 'function', types: [null, null], returns: null, compare: 'exact', methods: [],
   function: { python: 'pair_with_sum', javascript: 'pairWithSum' },
   starter: { python: 'def pair_with_sum(nums, target):\n    pass\n', javascript: 'function pairWithSum(nums, target) {\n}\n' },
   examples: [

@@ -92,7 +92,14 @@ export interface CodingProblem {
   tags: string[]
   statement: string
   constraints: string[]
+  /** 'design': write a class; each test is [operations, arguments], like LeetCode's design problems. */
+  kind: 'function' | 'design'
   params: string[]
+  /** Per parameter: 'tree' or 'linked_list' (passed as TreeNode / ListNode), or null. */
+  types: (string | null)[]
+  returns: string | null
+  compare: 'exact' | 'any_order' | 'any_order_nested'
+  methods: { name: string; params: string[] }[]
   function: Record<CodingLanguage, string>
   starter: Record<CodingLanguage, string>
   examples: { args: unknown[]; expected: unknown; explanation: string | null }[]

@@ -25,6 +25,7 @@ export interface RunRequest {
   functionName: string
   tests: unknown[][]
   timeLimitMs: number
+  shape?: ProblemShape
   /** Called once Python is loaded and the tests start (the first Python run downloads it). */
   onStarted?: () => void
   onProgress?: (done: number) => void
@@ -38,9 +39,24 @@ type WorkerMessage =
   | { kind: 'result'; index: number; output: string | null; error: string | null; ms: number; printed: string }
   | { kind: 'fatal'; error: string }
 
+/** How a problem's arguments and answer are shaped (see backend app/coding/structures.py). */
+export interface ProblemShape {
+  kind: 'function' | 'design'
+  /** Per parameter: 'tree' or 'linked_list' (passed as TreeNode / ListNode), or null for a plain value. */
+  types: (string | null)[]
+  returns: string | null
+}
+
+export const PLAIN: ProblemShape = { kind: 'function', types: [], returns: null }
+
 /**
  * The JavaScript harness. It runs inside the worker, so it must not use anything from this module:
  * its source text is copied into the worker as it is. Exported to be tested directly.
+ *
+ * Trees and linked lists arrive as lists and are built into TreeNode / ListNode objects (the same
+ * classes the candidate's code can use); a returned tree or list is turned back into a list. A
+ * design problem's test is [operations, arguments]: the class is built with the first arguments,
+ * then each operation is called in turn, and the results are collected (null for the constructor).
  */
 export function jsHarness(
   code: string,
@@ -48,7 +64,84 @@ export function jsHarness(
   tests: unknown[][],
   post: (message: WorkerMessage) => void,
   maxPrinted: number,
+  shape: ProblemShape = { kind: 'function', types: [], returns: null },
 ) {
+  class TreeNode {
+    val: unknown
+    left: TreeNode | null
+    right: TreeNode | null
+    constructor(val: unknown = 0, left: TreeNode | null = null, right: TreeNode | null = null) {
+      this.val = val
+      this.left = left
+      this.right = right
+    }
+  }
+  class ListNode {
+    val: unknown
+    next: ListNode | null
+    constructor(val: unknown = 0, next: ListNode | null = null) {
+      this.val = val
+      this.next = next
+    }
+  }
+  const MAX_NODES = 100_000
+  const buildTree = (values: unknown[] | null): TreeNode | null => {
+    if (!values || values.length === 0 || values[0] === null) return null
+    const root = new TreeNode(values[0])
+    const queue: TreeNode[] = [root]
+    let index = 1
+    for (let head = 0; head < queue.length && index < values.length; head += 1) {
+      const node = queue[head]
+      for (const side of ['left', 'right'] as const) {
+        if (index < values.length && values[index] !== null) {
+          node[side] = new TreeNode(values[index])
+          queue.push(node[side] as TreeNode)
+        }
+        index += 1
+      }
+    }
+    return root
+  }
+  const treeValues = (root: TreeNode | null): unknown[] => {
+    const out: unknown[] = []
+    const queue: (TreeNode | null)[] = [root]
+    let count = 0
+    for (let head = 0; head < queue.length; head += 1) {
+      const node = queue[head]
+      if (node === null || node === undefined) {
+        out.push(null)
+        continue
+      }
+      count += 1
+      if (count > MAX_NODES) throw new Error('the returned tree is too large')
+      out.push(node.val)
+      queue.push(node.left ?? null, node.right ?? null)
+    }
+    while (out.length && out[out.length - 1] === null) out.pop()
+    return out
+  }
+  const buildList = (values: unknown[] | null): ListNode | null => {
+    let head: ListNode | null = null
+    for (const value of [...(values ?? [])].reverse()) head = new ListNode(value, head)
+    return head
+  }
+  const listValues = (head: ListNode | null): unknown[] => {
+    const out: unknown[] = []
+    for (let node = head; node; node = node.next) {
+      out.push(node.val)
+      if (out.length > MAX_NODES) throw new Error('the returned list is too long, or has a cycle')
+    }
+    return out
+  }
+  const toArg = (value: unknown, kind: string | null) =>
+    kind === 'tree' ? buildTree(value as unknown[]) : kind === 'linked_list' ? buildList(value as unknown[]) : value
+  const fromResult = (value: unknown, kind: string | null) =>
+    kind === 'tree' ? treeValues(value as TreeNode | null)
+    : kind === 'linked_list' ? listValues(value as ListNode | null)
+    : value === undefined ? null
+    : value
+  const camel = (name: string) => name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
+
   let printed = ''
   const keep = (...parts: unknown[]) => {
     const line = parts.map((part) => (typeof part === 'string' ? part : JSON.stringify(part))).join(' ')
@@ -57,15 +150,19 @@ export function jsHarness(
   const sandboxConsole = { log: keep, info: keep, warn: keep, error: keep, debug: keep }
   let solve: unknown
   try {
-    solve = new Function('console', `${code}\n;return typeof ${functionName} === 'function' ? ${functionName} : undefined;`)(
-      sandboxConsole,
-    )
+    solve = new Function(
+      'console',
+      'TreeNode',
+      'ListNode',
+      `${code}\n;return typeof ${functionName} === 'function' ? ${functionName} : undefined;`,
+    )(sandboxConsole, TreeNode, ListNode)
   } catch (caught) {
     post({ kind: 'fatal', error: `${(caught as Error).name}: ${(caught as Error).message}` })
     return
   }
   if (typeof solve !== 'function') {
-    post({ kind: 'fatal', error: `Define a function called ${functionName}.` })
+    const what = shape.kind === 'design' ? 'a class' : 'a function'
+    post({ kind: 'fatal', error: `Define ${what} called ${functionName}.` })
     return
   }
   post({ kind: 'ready' })
@@ -73,9 +170,25 @@ export function jsHarness(
     printed = ''
     const started = performance.now()
     try {
-      const value = (solve as (...a: unknown[]) => unknown)(...(JSON.parse(JSON.stringify(args)) as unknown[]))
-      const output = JSON.stringify(value === undefined ? null : value)
-      post({ kind: 'result', index, output, error: null, ms: performance.now() - started, printed })
+      const copied = JSON.parse(JSON.stringify(args)) as unknown[]
+      let value: unknown
+      if (shape.kind === 'design') {
+        const [operations, values] = copied as [string[], unknown[][]]
+        const Made = solve as new (...a: unknown[]) => Record<string, (...a: unknown[]) => unknown>
+        const instance = new Made(...values[0])
+        const out: unknown[] = [null]
+        operations.slice(1).forEach((name, step) => {
+          const method = instance[camel(name)]
+          if (typeof method !== 'function') throw new TypeError(`${functionName} has no method ${camel(name)}`)
+          const result = method.apply(instance, values[step + 1])
+          out.push(result === undefined ? null : result)
+        })
+        value = out
+      } else {
+        const call = solve as (...a: unknown[]) => unknown
+        value = fromResult(call(...copied.map((arg, i) => toArg(arg, shape.types[i] ?? null))), shape.returns)
+      }
+      post({ kind: 'result', index, output: JSON.stringify(value), error: null, ms: performance.now() - started, printed })
     } catch (caught) {
       const error = caught instanceof Error ? `${caught.name}: ${caught.message}` : String(caught)
       post({ kind: 'result', index, output: null, error: error.slice(0, 400), ms: performance.now() - started, printed })
@@ -86,17 +199,91 @@ export function jsHarness(
 const JS_WORKER = `
 const harness = ${jsHarness.toString()};
 self.onmessage = (event) => {
-  const { code, functionName, tests, maxPrinted } = event.data;
-  harness(code, functionName, tests, (message) => self.postMessage(message), maxPrinted);
+  const { code, functionName, tests, maxPrinted, shape } = event.data;
+  harness(code, functionName, tests, (message) => self.postMessage(message), maxPrinted, shape);
 };
 `
 
 /** The Python harness, run by Pyodide: defines the code, then calls the function on each test. */
 export const PY_HARNESS = `
 import io, json, sys, time, traceback
+from collections import deque
 
-def _run(code, name, tests_json, max_printed, post):
-    space = {"__name__": "__main__"}
+MAX_NODES = 100000
+
+
+class TreeNode:
+    def __init__(self, val=0, left=None, right=None):
+        self.val, self.left, self.right = val, left, right
+
+
+class ListNode:
+    def __init__(self, val=0, next=None):
+        self.val, self.next = val, next
+
+
+def _build_tree(values):
+    if not values or values[0] is None:
+        return None
+    root = TreeNode(values[0])
+    queue, index = deque([root]), 1
+    while queue and index < len(values):
+        node = queue.popleft()
+        for side in ("left", "right"):
+            if index < len(values) and values[index] is not None:
+                child = TreeNode(values[index])
+                setattr(node, side, child)
+                queue.append(child)
+            index += 1
+    return root
+
+
+def _tree_values(root):
+    out, queue, count = [], deque([root]), 0
+    while queue:
+        node = queue.popleft()
+        if node is None:
+            out.append(None)
+            continue
+        count += 1
+        if count > MAX_NODES:
+            raise ValueError("the returned tree is too large")
+        out.append(node.val)
+        queue.append(node.left)
+        queue.append(node.right)
+    while out and out[-1] is None:
+        out.pop()
+    return out
+
+
+def _build_list(values):
+    head = None
+    for value in reversed(values or []):
+        head = ListNode(value, head)
+    return head
+
+
+def _list_values(head):
+    out = []
+    while head is not None:
+        out.append(head.val)
+        if len(out) > MAX_NODES:
+            raise ValueError("the returned list is too long, or has a cycle")
+        head = head.next
+    return out
+
+
+def _to_arg(value, kind):
+    return _build_tree(value) if kind == "tree" else _build_list(value) if kind == "linked_list" else value
+
+
+def _from_result(value, kind):
+    return _tree_values(value) if kind == "tree" else _list_values(value) if kind == "linked_list" else value
+
+
+def _run(code, name, tests_json, max_printed, post, shape_json):
+    shape = json.loads(shape_json)
+    space = {"__name__": "__main__", "TreeNode": TreeNode, "ListNode": ListNode}
     try:
         exec(compile(code, "solution.py", "exec"), space)
     except BaseException as error:
@@ -104,16 +291,27 @@ def _run(code, name, tests_json, max_printed, post):
         return
     solve = space.get(name)
     if not callable(solve):
-        post(json.dumps({"kind": "fatal", "error": f"Define a function called {name}."}))
+        what = "a class" if shape["kind"] == "design" else "a function"
+        post(json.dumps({"kind": "fatal", "error": f"Define {what} called {name}."}))
         return
     post(json.dumps({"kind": "ready"}))
+    types = shape.get("types") or []
     for index, args in enumerate(json.loads(tests_json)):
         printed = io.StringIO()
         sys.stdout = printed
         started = time.perf_counter()
         output, error = None, None
         try:
-            output = json.dumps(solve(*args))
+            if shape["kind"] == "design":
+                operations, values = args
+                instance = solve(*values[0])
+                result = [None]
+                for op, call in zip(operations[1:], values[1:]):
+                    result.append(getattr(instance, op)(*call))
+            else:
+                kinds = [types[i] if i < len(types) else None for i in range(len(args))]
+                result = _from_result(solve(*[_to_arg(a, k) for a, k in zip(args, kinds)]), shape.get("returns"))
+            output = json.dumps(result)
         except BaseException as caught:
             error = traceback.format_exception_only(type(caught), caught)[-1].strip()[:400]
         finally:
@@ -131,7 +329,7 @@ const ready = loadPyodide({ indexURL: '${PYODIDE_URL}' }).then(async (pyodide) =
   return pyodide;
 });
 self.onmessage = async (event) => {
-  const { code, functionName, tests, maxPrinted } = event.data;
+  const { code, functionName, tests, maxPrinted, shape } = event.data;
   let pyodide;
   try {
     pyodide = await ready;
@@ -140,7 +338,7 @@ self.onmessage = async (event) => {
     return;
   }
   const post = (text) => self.postMessage(JSON.parse(text));
-  pyodide.globals.get('_run')(code, functionName, JSON.stringify(tests), maxPrinted, post);
+  pyodide.globals.get('_run')(code, functionName, JSON.stringify(tests), maxPrinted, post, JSON.stringify(shape));
 };
 `
 
@@ -177,7 +375,7 @@ export function warmUpPython(factory: WorkerFactory = defaultFactory) {
 }
 
 export function createRunner(factory: WorkerFactory = defaultFactory): Runner {
-  return ({ language, code, functionName, tests, timeLimitMs, onStarted, onProgress }) =>
+  return ({ language, code, functionName, tests, timeLimitMs, shape = PLAIN, onStarted, onProgress }) =>
     new Promise((resolve) => {
       const worker = language === 'python' ? (pythonWorker ?? startPython(factory)) : factory(language)
       const loading = language === 'python' && !pythonLoaded
@@ -233,21 +431,24 @@ export function createRunner(factory: WorkerFactory = defaultFactory): Runner {
         event.preventDefault?.()
         stop(event.message || 'The code could not run.')
       }
-      worker.postMessage({ code, functionName, tests, maxPrinted: MAX_PRINTED })
+      worker.postMessage({ code, functionName, tests, maxPrinted: MAX_PRINTED, shape })
     })
 }
 
-/** Whether a returned value matches the expected one, comparing JSON values (2.0 equals 2). */
-export function sameValue(output: string | null, expected: unknown): boolean {
+export type Compare = 'exact' | 'any_order' | 'any_order_nested'
+
+/** Whether a returned value matches the expected one, comparing JSON values (2.0 equals 2), and
+ * ignoring order where the problem allows it (as the server does). */
+export function sameValue(output: string | null, expected: unknown, compare: Compare = 'exact'): boolean {
   if (output === null) return false
   try {
-    return canonical(JSON.parse(output)) === canonical(expected)
+    return canonical(JSON.parse(output), compare) === canonical(expected, compare)
   } catch {
     return false
   }
 }
 
-function canonical(value: unknown): string {
+function canonical(value: unknown, compare: Compare): string {
   const norm = (v: unknown): unknown => {
     if (typeof v === 'number') return Number.isInteger(v) ? v : Math.round(v * 1e6) / 1e6
     if (Array.isArray(v)) return v.map(norm)
@@ -260,7 +461,16 @@ function canonical(value: unknown): string {
     }
     return v
   }
-  return JSON.stringify(norm(value))
+  let normal = norm(value)
+  if (compare !== 'exact' && Array.isArray(normal)) {
+    const key = (item: unknown) => JSON.stringify(item)
+    let items = normal
+    if (compare === 'any_order_nested') {
+      items = items.map((item) => (Array.isArray(item) ? [...item].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)) : item))
+    }
+    normal = [...items].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0))
+  }
+  return JSON.stringify(normal)
 }
 
 /** How a list of arguments reads to a person, for example `nums = [3, 8], target = 11`. */

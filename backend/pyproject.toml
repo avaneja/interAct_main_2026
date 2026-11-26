@@ -37,6 +37,8 @@ include = ["app*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The backend folder itself, so tests can import tools/ (the coding bank builder) as well as app/.
+pythonpath = ["."]
 filterwarnings = [
     "error",
     # PyMuPDF's SWIG bindings warn on import under Python 3.13; harmless, and an

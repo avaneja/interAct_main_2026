@@ -45,7 +45,7 @@ def submit(client, session_id, question, text="", code=None):
 def solution(problem_view, right=True):
     """What the browser would send: the reference outputs (or wrong ones) for every hidden test."""
     problem = BY_ID[problem_view["id"]]
-    outputs = [json.dumps(problem.expected(args)) if right else "null" for args in problem.hidden]
+    outputs = [json.dumps(answer) if right else "null" for answer in problem.hidden_answers]
     return {"language": "python", "source": "def solve():\n    return 42  # my own code\n",
             "results": [{"output": output, "ms": 1.0} for output in outputs]}
 
@@ -90,7 +90,7 @@ def test_the_coding_question_shows_the_problem_but_never_the_hidden_answers(clie
     problem = BY_ID[view["id"]]
     assert coding["sequence"] == 3 and coding["competency"] == CODING_COMPETENCY
     assert "dynamic programming" in problem.tags  # Matched to the topic.
-    assert view["examples"][0]["expected"] == problem.expected(problem.examples[0].args)
+    assert view["examples"][0]["expected"] == problem.examples[0]["expected"]
     assert view["hidden_inputs"] == [list(args) for args in problem.hidden]
     assert view["starter"]["python"].startswith(f"def {problem.function}(")
     sent = json.dumps(coding)
@@ -191,7 +191,7 @@ def test_untouched_starter_code_scores_zero_without_asking_a_model(client, db_en
 
 def test_the_judge_compares_json_values_and_counts_missing_results_as_failed():
     problem = BY_ID["pair-with-sum"]
-    outputs = [json.dumps(problem.expected(args)) for args in problem.hidden]
+    outputs = [json.dumps(answer) for answer in problem.hidden_answers]
     outputs[0] = "[ 0 , 1 ]"  # Wrong answer, whatever the spacing.
     submission = CodeSubmission(language="javascript", source="x",
                                 results=[{"output": o} for o in outputs[:-1]])

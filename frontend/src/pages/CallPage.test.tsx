@@ -73,7 +73,8 @@ const coding = makeQuestion({
   coding: {
     id: 'pair-with-sum', title: 'Pair With a Target Sum', difficulty: 'beginner', tags: ['hashing'],
     statement: 'Return the positions of two numbers that add up to `target`.', constraints: ['2 ≤ len(nums)'],
-    params: ['nums', 'target'], function: { python: 'pair_with_sum', javascript: 'pairWithSum' },
+    params: ['nums', 'target'],
+    kind: 'function', types: [null, null], returns: null, compare: 'exact', methods: [], function: { python: 'pair_with_sum', javascript: 'pairWithSum' },
     starter: { python: 'def pair_with_sum(nums, target):\n    pass\n', javascript: 'function pairWithSum(nums, target) {\n}\n' },
     examples: [{ args: [[4, 4], 8], expected: [0, 1], explanation: null }],
     hidden_inputs: [[[1, 2], 3], [[5, 6], 11]], time_limit_ms: 10_000,

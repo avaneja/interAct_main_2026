@@ -110,6 +110,7 @@ export default function CodingWorkspace({
       functionName: problem.function[language],
       tests,
       timeLimitMs: problem.time_limit_ms,
+      shape: { kind: problem.kind, types: problem.types, returns: problem.returns },
       onStarted: () => setRunning((now) => now && { ...now, loading: false }),
       onProgress: (done) => setRunning((now) => now && { ...now, done }),
     }).finally(() => setRunning(null))
@@ -127,7 +128,11 @@ export default function CodingWorkspace({
     )
   }
 
-  const passedExamples = results?.filter((result, index) => sameValue(result.output, problem.examples[index]?.expected)).length
+  const matches = (output: string | null, index: number) => sameValue(output, problem.examples[index]?.expected, problem.compare)
+  const passedExamples = results?.filter((result, index) => matches(result.output, index)).length
+  const camel = (name: string) => name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
+  const methodName = (name: string) => (language === 'javascript' ? camel(name) : name)
+  const structured = problem.types.some(Boolean) || problem.returns !== null
 
   return (
     <section className="surface flex h-full min-h-0 flex-col gap-3 p-3 sm:p-4" aria-label={`Coding problem: ${problem.title}`}>
@@ -145,18 +150,38 @@ export default function CodingWorkspace({
           <p className="text-[0.95rem] leading-relaxed text-ink">
             <Prose text={problem.statement} />
           </p>
-          <p className="text-sm text-ink-dim">
-            Write the function{' '}
-            <code className="font-mono text-neon">
-              {problem.function[language]}({problem.params.join(', ')})
-            </code>{' '}
-            and return the answer. Don't read input or print it.
-          </p>
+          {problem.kind === 'design' ? (
+            <p className="text-sm text-ink-dim">
+              Write the class <code className="font-mono text-neon">{problem.function[language]}</code> with the methods{' '}
+              {problem.methods.map((method, index) => (
+                <span key={method.name}>
+                  {index > 0 && ', '}
+                  <code className="font-mono text-neon">
+                    {methodName(method.name)}({method.params.join(', ')})
+                  </code>
+                </span>
+              ))}
+              . Each example lists the operations called in order and their arguments; the output lists what each one
+              returns (null for the constructor and for methods that return nothing).
+            </p>
+          ) : (
+            <p className="text-sm text-ink-dim">
+              Write the function{' '}
+              <code className="font-mono text-neon">
+                {problem.function[language]}({problem.params.join(', ')})
+              </code>{' '}
+              and return the answer. Don't read input or print it.
+              {structured && ' Trees and linked lists are shown as lists, but your function receives (and returns) TreeNode and ListNode objects, as described in the starter code.'}
+              {problem.compare !== 'exact' && ' The answer can be in any order.'}
+            </p>
+          )}
           {problem.examples.map((example, index) => (
             <Box key={index} title={`Example ${index + 1}`}>
               <p>
                 <span className="text-ink-faint">Input: </span>
-                <code className="font-mono text-ink">{describeArgs(problem.params, example.args)}</code>
+                <code className="font-mono text-ink">
+                  {problem.kind === 'design' ? describeArgs(['operations', 'arguments'], example.args) : describeArgs(problem.params, example.args)}
+                </code>
               </p>
               <p>
                 <span className="text-ink-faint">Output: </span>
@@ -225,7 +250,7 @@ export default function CodingWorkspace({
                 </p>
                 <ul className="max-h-40 space-y-1.5 overflow-y-auto">
                   {results.map((result, index) => {
-                    const ok = sameValue(result.output, problem.examples[index]?.expected)
+                    const ok = matches(result.output, index)
                     return (
                       <li key={index} className="rounded border border-line px-2.5 py-1.5 font-mono text-xs text-ink-soft">
                         <span className={ok ? 'text-ok' : 'text-err'}>{ok ? '✓ Passed' : '✗ Failed'}</span> · Example {index + 1}

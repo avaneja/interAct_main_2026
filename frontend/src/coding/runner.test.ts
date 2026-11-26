@@ -109,3 +109,35 @@ describe('comparing results', () => {
     expect(describeArgs(['nums', 'target'], [[3, 8], 11])).toBe('nums = [3,8], target = 11')
   })
 })
+
+describe('trees, linked lists and design problems', () => {
+  it('builds TreeNode arguments from lists and turns a returned tree back into a list', () => {
+    const code = 'function mirror(root) { if (!root) return null; [root.left, root.right] = [mirror(root.right), mirror(root.left)]; return root }'
+    const messages: Message[] = []
+    jsHarness(code, 'mirror', [[[1, 2, 3, null, 4]], [[]]], (m) => messages.push(m), 2000,
+      { kind: 'function', types: ['tree'], returns: 'tree' })
+    expect(messages.slice(1).map((m) => m.kind === 'result' && m.output)).toEqual(['[1,3,2,null,null,4]', '[]'])
+  })
+
+  it('passes linked lists as ListNode chains, and the code can build its own nodes', () => {
+    const code = 'function reverse(head) { let prev = null; while (head) { prev = new ListNode(head.val, prev); head = head.next } return prev }'
+    const messages: Message[] = []
+    jsHarness(code, 'reverse', [[[1, 2, 3]]], (m) => messages.push(m), 2000,
+      { kind: 'function', types: ['linked_list'], returns: 'linked_list' })
+    expect(messages[1]).toMatchObject({ output: '[3,2,1]' })
+  })
+
+  it('runs a design problem as a list of operations, with camelCase method names in JavaScript', () => {
+    const code = 'class MinStack { constructor() { this.s = [] } push(v) { this.s.push(v) } getMin() { return Math.min(...this.s) } }'
+    const messages: Message[] = []
+    jsHarness(code, 'MinStack', [[['MinStack', 'push', 'push', 'get_min'], [[], [5], [2], []]]], (m) => messages.push(m), 2000,
+      { kind: 'design', types: [], returns: null })
+    expect(messages[1]).toMatchObject({ output: '[null,null,null,2]' })
+  })
+
+  it('compares answers in any order when the problem allows it', () => {
+    expect(sameValue('[[2,1],[3]]', [[3], [1, 2]], 'any_order_nested')).toBe(true)
+    expect(sameValue('[[2,1],[3]]', [[3], [1, 2]], 'any_order')).toBe(false)
+    expect(sameValue('[3,1,2]', [1, 2, 3], 'any_order')).toBe(true)
+  })
+})

@@ -24,11 +24,19 @@ def problem_view(problem: Problem) -> dict[str, Any]:
         "tags": list(problem.tags),
         "statement": problem.statement,
         "constraints": list(problem.constraints),
+        "kind": problem.kind,
         "params": list(problem.params),
+        # Per parameter: "tree" or "linked_list" (passed as TreeNode / ListNode), or null (a plain value).
+        "types": list(problem.types),
+        "returns": problem.returns,
+        # "exact", or "any_order" / "any_order_nested" when the answer's order does not matter.
+        "compare": problem.compare,
+        # Design problems: the class's methods, with snake_case names (JavaScript uses camelCase).
+        "methods": [{"name": name, "params": list(params)} for name, params in problem.methods],
         "function": {"python": problem.function, "javascript": problem.js_function},
         "starter": {"python": problem.starter("python"), "javascript": problem.starter("javascript")},
         "examples": [
-            {"args": example.args, "expected": problem.expected(example.args), "explanation": example.explanation}
+            {"args": example["args"], "expected": example["expected"], "explanation": example["explanation"]}
             for example in problem.examples
         ],
         "hidden_inputs": [list(args) for args in problem.hidden],
@@ -39,18 +47,18 @@ def problem_view(problem: Problem) -> dict[str, Any]:
 def problem_prompt(problem: Problem) -> str:
     """The question text kept on the question row: what the interviewer and the grader read."""
     examples = "\n".join(
-        f"Example: {problem.function}({', '.join(json.dumps(arg) for arg in example.args)}) "
-        f"returns {json.dumps(problem.expected(example.args))}"
+        f"Example: {problem.function}({', '.join(json.dumps(arg) for arg in example['args'])}) "
+        f"returns {json.dumps(example['expected'])}"
         for example in problem.examples
     )
     return f"Coding problem: {problem.title}. {problem.statement}\n{examples}"
 
 
-def _same(output: str | None, expected: str) -> bool:
+def _same(output: str | None, expected: str, compare: str) -> bool:
     if output is None:
         return False
     try:
-        return canonical(json.loads(output)) == expected
+        return canonical(json.loads(output), compare) == expected
     except (ValueError, TypeError, RecursionError):
         return False
 
@@ -62,7 +70,7 @@ def grade(problem: Problem, submission: CodeSubmission) -> dict[str, Any]:
     results = []
     for index, wanted in enumerate(expected):
         run = runs[index] if index < len(runs) else None
-        passed = run is not None and run.error is None and _same(run.output, wanted)
+        passed = run is not None and run.error is None and _same(run.output, wanted, problem.compare)
         error = None if run is None else run.error
         results.append({"passed": passed, "error": error if run else "not run", "ms": run.ms if run else None})
     return {
