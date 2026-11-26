@@ -27,7 +27,7 @@ PROMPT_VERSIONS = {
     "generate_question": "question-v1",
     "classify_style": "style-v1",
     "evaluate_answer": "evaluation-v2",
-    "interviewer_turn": "turn-v1",
+    "interviewer_turn": "turn-v2",
     "suggest_subtopics": "subtopics-v1",
     "warm_up": "warm-up-v1",
     "closing": "closing-v1",
@@ -196,6 +196,12 @@ TURN_SYSTEM = (
     "without asking the question, or leave it empty after the last question.\n"
     "5. Speak plain English for listening: no lists, markdown, code or emoji. "
     "Use the candidate's first name only now and then.\n"
+    "6. You remember the interview so far. When something the candidate said earlier (listed in the context) "
+    "connects naturally to their latest reply, you may refer back to it briefly, in your own words; "
+    "never invent or misquote what they said, and do not do it every time.\n"
+    "7. Judge the candidate's answer to the current question so far, as a whole, for pacing only (never shown, "
+    "never a score): \"strong\" if it is correct and reasonably complete, \"partial\" if it is partly right "
+    "or vague, \"weak\" if it is wrong, off-topic, or no real answer.\n"
     f"{TURN_DATA_RULE} "
     "Reply with a single JSON object and nothing else."
 )
@@ -392,6 +398,7 @@ def interviewer_turn_request(
     follow_ups_left: int,
     next_focus: str | None,
     asks_for_help: bool = False,
+    earlier: list[tuple[str, str]] | None = None,
 ) -> LLMRequest:
     """The interviewer's reply to the candidate's latest answer.
 
@@ -399,6 +406,7 @@ def interviewer_turn_request(
     as (interviewer's question, candidate's reply) pairs, latest last.
     `next_focus` is the next planned question's focus, or None after the last.
     `asks_for_help` says the latest reply asks for the answer or a score.
+    `earlier` is what the candidate said on earlier questions, as (focus, their words) pairs, oldest first.
     """
     conversation = "\n".join(
         f"Interviewer: {data(question)}\nCandidate: {data(reply)}" for question, reply in exchange
@@ -417,18 +425,20 @@ def interviewer_turn_request(
         if asks_for_help
         else ""
     )
+    remembered = "".join(f"- On {data(focus)}, the candidate said: {data(words)}\n" for focus, words in earlier or [])
     user = (
         "<context>\n"
         f"Interview topic: {data(topic)}\n"
         f"Candidate's first name: {data(candidate_name or 'not given')}\n"
-        "</context>\n\n"
+        + (f"Earlier in this interview:\n{remembered}" if remembered else "")
+        + "</context>\n\n"
         "The current question and the conversation about it so far:\n"
         f"<conversation>\n{conversation}\n</conversation>\n\n"
         "React to the candidate's latest reply, the last line above.\n"
         f"{latest}{follow_up_rule}\n{next_rule}\n\n"
         "Reply with exactly this JSON shape:\n"
         '{"reaction": "<one or two sentences>", "follow_up": "<one question>" or null, '
-        '"transition": "<one short sentence>" or ""}'
+        '"transition": "<one short sentence>" or "", "assessment": "strong" or "partial" or "weak"}'
     )
     return _request(
         "interviewer_turn",

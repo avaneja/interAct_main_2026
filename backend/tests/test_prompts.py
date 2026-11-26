@@ -21,6 +21,7 @@ FINGERPRINTS = {
     "evaluation-v1": "50f44b31da64085e",
     "evaluation-v2": "bd9b43e7a3ed9062",
     "turn-v1": "691033561cbaed55",
+    "turn-v2": "de251848a9fea7b8",
     "subtopics-v1": "db8d3fa41efabf55",
     "warm-up-v1": "4fa028e26969310b",
     "closing-v1": "12c92b700001ce84",
@@ -50,7 +51,8 @@ def sample_requests():
         "interviewer_turn": prompts.interviewer_turn_request(
             topic="Databases", candidate_name="Ada",
             exchange=[("Why do indexes speed up reads?", "They avoid full scans.")],
-            follow_ups_left=2, next_focus="transactions"),
+            follow_ups_left=2, next_focus="transactions",
+            earlier=[("joins", "An inner join keeps only rows that match in both tables.")]),
         "suggest_subtopics": prompts.subtopics_request(context=InterviewContext.model_validate(
             {"input_model": "TOPIC", "topic": "DSA", "level": "intermediate", "subtopics": ["All DSA topics"]})),
         "warm_up": prompts.warm_up_request(

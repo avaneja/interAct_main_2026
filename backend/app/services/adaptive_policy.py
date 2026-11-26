@@ -13,8 +13,14 @@ order, and no follow-ups. Adaptive mode (the default):
 3. Lets the interviewer follow up (at most two per question) and adds a
    rule-based follow-up when a reply is thin but not a non-answer and the
    model asked none.
+4. Paces the difficulty: after two strong answers in a row the next
+   question is one level harder, after two weak ones one level easier,
+   never more than one level from the level the candidate chose. The
+   judgement comes from the interviewer while reacting (no extra model
+   call); when there is none, a non-answer still counts as weak, but
+   length alone never makes an answer strong.
 
-Both modes keep the chosen style rotation, difficulty and question budget;
+Both modes keep the chosen style rotation and question budget; fixed mode also keeps the chosen difficulty;
 earlier questions are passed to the generator so none is repeated.
 No answer is scored during the interview, so these are signals of
 evidence, not of correctness.
@@ -23,6 +29,7 @@ evidence, not of correctness.
 import re
 from collections.abc import Sequence
 
+from app.models.enums import Difficulty
 from app.services.evidence import asks_for_answer_or_score, non_answer_reason
 
 THIN_WORDS = 12
@@ -64,3 +71,29 @@ def needs_rule_follow_up(reply: str) -> bool:
         and not asks_for_answer_or_score(reply)
         and _words(reply) < THIN_WORDS
     )
+
+
+LEVELS = (Difficulty.BEGINNER, Difficulty.INTERMEDIATE, Difficulty.ADVANCED)
+# This many judgements of the same kind in a row move the difficulty one level.
+STREAK = 2
+
+
+def next_difficulty(chosen: Difficulty, judgements: Sequence[str | None]) -> Difficulty:
+    """The difficulty for the next planned question, from the judgements of the earlier ones, oldest first.
+
+    Two strong in a row: one level harder. Two weak in a row: one level easier. A partial answer
+    (or none) breaks a streak. Never more than one level from `chosen`.
+    """
+    base = LEVELS.index(chosen)
+    lowest, highest = max(0, base - 1), min(len(LEVELS) - 1, base + 1)
+    level, run, kind = base, 0, None
+    for judgement in judgements:
+        if judgement not in ("strong", "weak"):
+            run, kind = 0, None
+            continue
+        run = run + 1 if judgement == kind else 1
+        kind = judgement
+        if run == STREAK:
+            level = min(highest, level + 1) if kind == "strong" else max(lowest, level - 1)
+            run, kind = 0, None
+    return LEVELS[level]

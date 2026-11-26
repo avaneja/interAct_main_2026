@@ -69,6 +69,7 @@ from app.models import (
 from app.core.config import get_settings
 from app.models.enums import (
     AuthProvider,
+    Difficulty,
     DocumentStatus,
     GroundingStatus,
     InputModel,
@@ -482,6 +483,8 @@ def _generate_question(
     context, config = _confirmed_plan(session)
     question_type = question_type_for(config.question_type, sequence)
     competency = _competency(db, session, context, config, sequence)
+    # In adaptive mode the difficulty follows the candidate's answers (see adaptive_policy).
+    config = config.model_copy(update={"difficulty": _difficulty(db, session, config, sequence)})
     if context.input_model is InputModel.DOCUMENT:
         return _generate_document_question(db, llm, session, context, config, sequence, question_type, competency)
     request = prompts.question_request(
@@ -617,13 +620,39 @@ def _competency(
     return adaptive_policy.next_competency(context.subtopics or [context.topic], history)
 
 
-def _prepared(session: InterviewSession, sequence: int, competency: str) -> CheckedQuestion | None:
+def _judgement(db: Session, question: Question) -> str | None:
+    """The interviewer's last judgement of a planned question's answer (with its follow-ups), for pacing.
+    Without one, a non-answer still counts as weak; length alone never makes an answer strong."""
+    pairs = _exchange(db, question)
+    if not pairs:
+        return None
+    judged = pairs[-1][1].assessment
+    if judged:
+        return judged
+    return "weak" if adaptive_policy.evidence([given.text for _, given in pairs]) <= 0.25 else None
+
+
+def _difficulty(db: Session, session: InterviewSession, config: InterviewConfig, sequence: int) -> Difficulty:
+    """The difficulty of planned question `sequence`: the chosen one in fixed mode; in adaptive mode,
+    one level up after two strong answers and down after two weak ones (see adaptive_policy)."""
+    if not config.adaptive or sequence == 1:
+        return config.difficulty
+    judgements = [
+        _judgement(db, question)
+        for question in _questions(db, session.id)
+        if question.follow_up == 0 and question.sequence < sequence
+    ]
+    return adaptive_policy.next_difficulty(config.difficulty, judgements)
+
+
+def _prepared(session: InterviewSession, sequence: int, competency: str, difficulty: Difficulty) -> CheckedQuestion | None:
     """The question prepared in the background for `sequence`, if there is a usable one: written for
     that question and, in adaptive mode, still about the competency chosen now."""
     prepared = session.prepared_json
     if not prepared or prepared.get("sequence") != sequence:
         return None
-    if (prepared.get("question") or {}).get("competency") != competency:
+    question = prepared.get("question") or {}
+    if question.get("competency") != competency or question.get("difficulty") != difficulty.value:
         return None
     try:
         return CheckedQuestion(
@@ -657,7 +686,8 @@ def prepare_next_question(db: Session, session_id: uuid.UUID, llm: LLMClient) ->
     if sequence > config.question_count:
         return
     context, _ = _confirmed_plan(session)
-    if _prepared(session, sequence, _competency(db, session, context, config, sequence)) is not None:
+    expected = (_competency(db, session, context, config, sequence), _difficulty(db, session, config, sequence))
+    if _prepared(session, sequence, *expected) is not None:
         return
     try:
         checked = _generate_question(db, llm, session, sequence)  # Without a lock: it calls the model.
@@ -960,6 +990,7 @@ def _interviewer_turn(
         follow_ups_left=follow_ups_left,
         next_focus=next_focus,
         asks_for_help=asks_for_answer_or_score(exchange[-1][1]),
+        earlier=_earlier_answers(db, session, latest),
     )
     try:
         turn = _ask_llm(db, llm, request, InterviewerTurn, session_id=session.id)
@@ -973,6 +1004,24 @@ def _interviewer_turn(
     if turn.follow_up or next_focus is None:
         turn.transition = ""
     return turn
+
+
+REMEMBERED_QUESTIONS = 3
+REMEMBERED_WORDS = 30
+
+
+def _earlier_answers(db: Session, session: InterviewSession, latest: Question) -> list[tuple[str, str]]:
+    """What the candidate said on the last few earlier planned questions, so the interviewer can refer
+    back to it: (focus, the opening words of their answer), oldest first. About 40 tokens each."""
+    earlier = []
+    for question in _questions(db, session.id):
+        if question.follow_up == 0 and question.sequence < latest.sequence:
+            pairs = _exchange(db, question)
+            if pairs:
+                words = pairs[0][1].text.split()
+                text = " ".join(words[:REMEMBERED_WORDS]) + ("…" if len(words) > REMEMBERED_WORDS else "")
+                earlier.append((question.competency, text))
+    return earlier[-REMEMBERED_QUESTIONS:]
 
 
 def _spoken(*parts: str) -> str | None:
@@ -992,6 +1041,10 @@ def _advance(db: Session, user: User, session_id: uuid.UUID, llm: LLMClient) -> 
     turn = _interviewer_turn(db, llm, session, user, latest, next_focus)
     reaction = _spoken(turn.reaction)
     replied_to = db.scalar(select(Answer).where(Answer.question_id == latest.id))
+    if turn.assessment and replied_to.assessment is None:
+        # Saved now, so the next question's difficulty can follow it.
+        replied_to.assessment = turn.assessment
+        db.commit()
 
     def keep_reaction() -> None:
         # Stored with the step it belongs to, so a repeated submit gets the same reply.
@@ -1029,7 +1082,10 @@ def _advance(db: Session, user: User, session_id: uuid.UUID, llm: LLMClient) -> 
         return SubmitResult(session=session, next_question=None, reaction=replied_to.reaction)
 
     # Usually written in the background while the candidate answered; otherwise now.
-    checked = _prepared(session, planned + 1, next_focus) or _generate_question(db, llm, session, sequence=planned + 1)
+    next_difficulty = _difficulty(db, session, config, planned + 1)
+    checked = _prepared(session, planned + 1, next_focus, next_difficulty) or _generate_question(
+        db, llm, session, sequence=planned + 1
+    )
     rubric_id = _rubric_row(db, rubric_for(checked.generated.type)).id  # Before the lock: it may commit.
     session = get_session(db, user, session_id, lock=True)
     if session.state is SessionState.EVALUATING and _unanswered(db, session.id) is None:

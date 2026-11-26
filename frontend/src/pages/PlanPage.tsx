@@ -95,7 +95,7 @@ function PlanReview({ session }: { session: SessionView }) {
             </div>
             <div>
               <dt className="inline text-ink-dim">Mode: </dt>
-              <dd className="inline">{config.adaptive ? 'Adaptive (follow-ups, revisits weak areas)' : 'Fixed order, no follow-ups'}</dd>
+              <dd className="inline">{config.adaptive ? 'Adaptive (follow-ups, revisits weak areas, paces the difficulty)' : 'Fixed order and level, no follow-ups'}</dd>
             </div>
             <div>
               <dt className="inline text-ink-dim">Feedback: </dt>

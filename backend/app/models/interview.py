@@ -148,6 +148,11 @@ class Answer(IdMixin, Base):
     """The candidate's answer. One per question, so a resubmission cannot duplicate it."""
 
     __tablename__ = "answers"
+    __table_args__ = (
+        CheckConstraint(
+            "assessment IS NULL OR assessment IN ('strong', 'partial', 'weak')", name="assessment_known"
+        ),
+    )
 
     question_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("questions.id", ondelete="CASCADE"), unique=True
@@ -159,6 +164,9 @@ class Answer(IdMixin, Base):
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     # What the interviewer said in reply to this answer, so a repeated submit gets the same reply.
     reaction: Mapped[str | None] = mapped_column(Text)
+    # The interviewer's judgement of the answer so far (strong, partial, weak), used only to pace
+    # the difficulty in adaptive mode. Never shown to the candidate and never part of the score.
+    assessment: Mapped[str | None] = mapped_column(String(16))
     # Delivery and focus numbers for this answer (see services/delivery.py). Never media,
     # never part of the score.
     delivery_json: Mapped[dict[str, Any] | None] = mapped_column(JSONType)

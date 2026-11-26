@@ -191,6 +191,8 @@ def build_report(db: Session, session: InterviewSession, *, ended_early: bool) -
         # Adaptive revisits weak areas and follows up; fixed keeps the plan's order (the research baseline).
         "mode": "adaptive" if config.get("adaptive", True) else "fixed",
         "competency_order": [question.competency for question in questions],
+        # Adaptive mode paces the difficulty; fixed mode keeps the chosen one throughout.
+        "difficulty_path": [question.difficulty.value for question in questions],
         "topic": context.get("topic"),
         "competencies": competencies,
         "coverage": {
