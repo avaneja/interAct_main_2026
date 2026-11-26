@@ -45,6 +45,14 @@ class Settings(BaseSettings):
     # Reasoning models (such as gpt-oss) think before answering, and those tokens count
     # against a provider's tokens-per-minute limit. "low" keeps them small; empty sends nothing.
     llm_reasoning_effort: Literal["", "low", "medium", "high"] = ""
+    # Embeddings for hybrid document search (meaning + keywords). Optional: with no key,
+    # search uses keywords (BM25) only. Any OpenAI-compatible /embeddings API works;
+    # the default is Google Gemini's.
+    embedding_api_key: SecretStr = SecretStr("")
+    embedding_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    embedding_model: str = "gemini-embedding-001"
+    # Vector length asked of the provider (0 = its default); 768 keeps storage small.
+    embedding_dimensions: int = Field(default=768, ge=0, le=4096)
     # Document text per question, in tokens. Hosted free plans limit tokens per minute
     # (Groq: 8,000), so a deployment can send less than a local model can take.
     document_source_tokens: int = Field(default=2500, ge=300, le=20000)

@@ -113,7 +113,8 @@ function UploadCard({ onUploaded }: { onUploaded: (document: DocumentView) => vo
           />
           <p className="text-xs text-ink-dim">
             A text-based PDF (you can select its text) or a TXT file, up to {MAX_UPLOAD_MB} MB. Scanned documents can't be read
-            yet. Uploads are deleted automatically after 30 days.
+            yet. Uploads are deleted automatically after 30 days. The text is sent to our AI providers (Groq, and Google for
+            search); on their free tiers they may use it to improve their services, so don't upload anything confidential.
           </p>
         </div>
         {error && <Alert title="Can't upload this file">{error}</Alert>}

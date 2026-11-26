@@ -44,6 +44,13 @@ services:
       # Rule-based style checks only: one model call fewer per question.
       - key: STYLE_CHECK
         value: rules
+      # Hybrid search (meaning + keywords) over uploaded notes. Leave the key empty for keywords only.
+      - key: EMBEDDING_API_KEY     # A Google AI Studio (Gemini) API key.
+        sync: false
+      - key: EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: EMBEDDING_DIMENSIONS
+        value: "768"
       - key: DEV_LOGIN
         value: "false"
       - key: GOOGLE_CLIENT_ID

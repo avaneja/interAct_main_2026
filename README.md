@@ -117,7 +117,8 @@ Typical inputs are lecture notes or chapters (roughly 5–60 pages), so the MVP 
 - **Chunks:** 400–800 tokens each (estimated from words), ending at sentence boundaries, overlapping by about 80 tokens, and recording their first and last page.
 - **Topic map (`topics-v1`):** 3 to 8 topics, each citing only chunks that exist. A topic whose cited IDs were invented is matched to its chunks by BM25, or dropped if nothing matches. Up to 5,000 tokens the model reads the whole text; above that, the first 60 words of every chunk, to fit the local model's 8K context.
 - **Background processing:** reading and mapping run after the upload response, as a job polled at `/api/v1/jobs/{id}`.
-- **Questions (`doc-question-v1`):** each is built from its topic's passages: the whole document if it fits 2,500 tokens, otherwise the topic's chunks, otherwise the best BM25 matches.
+- **Hybrid search:** with `EMBEDDING_API_KEY` set, every chunk is embedded when the document is processed (Gemini `gemini-embedding-001`, 768 dimensions, through its OpenAI-compatible `/embeddings` API). The vectors are stored as JSON with the model's name and compared in application code by cosine similarity. A question's passages are ranked by meaning and keywords together: BM25 and cosine rankings are merged by reciprocal rank fusion (k = 60), and the 8 closest chunks by meaning join the keyword matches, so a passage that uses different words is still found. Without a key, if the call fails, or for chunks embedded by another model, ranking is BM25 alone. The document's summary records `"search": "hybrid"` or `"keywords"`. pgvector (available on Neon) is the next step if documents grow to thousands of chunks.
+- **Questions (`doc-question-v1`):** each is built from its topic's passages: the whole document if it fits 2,500 tokens, otherwise the topic's chunks, otherwise the best hybrid (or BM25) matches.
 - **Quote checks:** a question's supporting quote must be at least five words and appear in the cited chunk, ignoring case, spacing, quote marks and dashes. A quote found in another passage the question was given corrects the citation. Otherwise the question is regenerated once, then kept and flagged with the reason. The report shows the pass rate.
 - **Grading (`doc-evaluation-v1`):** answers are graded with their source passages and answer key. The candidate's points are sorted into document-supported and outside knowledge, each with the candidate's own words, checked against the answer.
 
@@ -232,7 +233,7 @@ flowchart TB
 | Authentication | Google and GitHub OAuth (Authlib) + secure HTTP-only session cookie | Sign-in, resource ownership |
 | Database | PostgreSQL + SQLAlchemy + Alembic | Persistent users, sessions, answers, scores, research metadata |
 | Document parsing | PyMuPDF (PDF), plain text (TXT) | Source extraction with page metadata |
-| Retrieval | Topic map + BM25 in application code; optional pgvector later | Retrieve relevant document chunks |
+| Retrieval | Topic map + hybrid search (BM25 + Gemini embeddings, reciprocal rank fusion) in application code; pgvector later | Retrieve relevant document chunks |
 | Tests | pytest (with a deterministic fake LLM), API integration tests, frontend build/lint | Reliability and regression coverage |
 | Deployment | Free-tier hosting + managed PostgreSQL (e.g., Neon) | Hosted demo |
 

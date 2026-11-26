@@ -37,6 +37,7 @@ Checked in November 2026; plans change, so confirm in each dashboard.
    | `DATABASE_URL` | The Neon connection string from step 1 |
    | `PUBLIC_URL` | `https://interact.onrender.com`, the service address Render shows (if `interact` is taken it adds a suffix), with no trailing slash |
    | `LLM_API_KEY` | The Groq API key |
+   | `EMBEDDING_API_KEY` | A Google AI Studio (Gemini) API key, for hybrid search over uploaded notes. Leave it empty to search by keywords only |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From step 4 |
    | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From step 4 |
 

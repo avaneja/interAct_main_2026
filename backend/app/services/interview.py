@@ -43,7 +43,7 @@ the result is applied.
 
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TypeVar
 
@@ -52,6 +52,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import embeddings
 from app.core.llm import LLMClient, LLMError, LLMRequest
 from app.models import (
     Answer,
@@ -521,8 +522,29 @@ def _passages(
     mapped_ids = set(topic.chunk_ids) if topic else set()
     mapped = [chunk for chunk in everything if str(chunk.id) in mapped_ids]
     query = f"{competency} {topic.summary or '' if topic else ''}"
+    query_vector, model = _query_vector(query, everything)
     # A few passages: within a local model's 8K context, and a hosted plan's tokens per minute (see settings).
-    return source_passages(query, mapped, everything, get_settings().document_source_tokens)
+    return source_passages(query, mapped, everything, get_settings().document_source_tokens, query_vector, model)
+
+
+_QUERY_VECTORS: dict[tuple[str, str], list[float]] = {}
+
+
+def _query_vector(query: str, chunks: Sequence[DocumentChunk]) -> tuple[list[float] | None, str | None]:
+    """The search text as a vector, for hybrid search, when the document's chunks have vectors.
+    (None, None) when embeddings are off or fail: retrieval then uses keywords only."""
+    embedder = embeddings.get_embedder()
+    if embedder is None or not chunks or any(chunk.embedding_model != embedder.model for chunk in chunks):
+        return None, None
+    key = (embedder.model, query)
+    if key not in _QUERY_VECTORS:
+        try:
+            _QUERY_VECTORS[key] = embedder.embed([query])[0]
+        except embeddings.EmbeddingError:
+            return None, None
+        if len(_QUERY_VECTORS) > 512:
+            _QUERY_VECTORS.pop(next(iter(_QUERY_VECTORS)))
+    return _QUERY_VECTORS[key], embedder.model
 
 
 def _pages(chunk: DocumentChunk) -> str:

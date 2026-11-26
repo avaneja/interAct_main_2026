@@ -6,7 +6,12 @@ document's chunks, so it needs no search engine or database extension.
 
 source_passages decides what a question about a topic is built from:
 the whole document when it fits the budget (the small-document
-shortcut), else the topic's mapped chunks, else the best BM25 matches.
+shortcut), else the topic's mapped chunks, else the best matches.
+
+Hybrid search: when chunks carry embeddings (see core/embeddings.py), the
+ranking fuses BM25 with cosine similarity by reciprocal rank fusion, so a
+passage that says the same thing in other words is found too; without
+embeddings it is BM25 alone.
 """
 
 import math
@@ -76,21 +81,73 @@ def strong_matches(query: str, chunks: Sequence[ChunkT], limit: int = 3) -> list
     return [chunk for chunk, score in ranked[:limit] if score >= 0.6 * best]
 
 
+# Reciprocal rank fusion: each ranking adds 1 / (RRF_K + rank); 60 is the usual constant.
+RRF_K = 60
+# Without mapped chunks, this many closest chunks by meaning join the keyword matches.
+VECTOR_CANDIDATES = 8
+
+
+def _vector(chunk: object, model: str | None, length: int) -> list[float] | None:
+    vector = getattr(chunk, "embedding", None)
+    if vector and getattr(chunk, "embedding_model", None) == model and len(vector) == length:
+        return vector
+    return None
+
+
+def _has_vectors(chunks: Sequence[object], query_vector: Sequence[float] | None, model: str | None) -> bool:
+    return bool(query_vector) and all(_vector(chunk, model, len(query_vector)) is not None for chunk in chunks)
+
+
+def hybrid(
+    query: str, chunks: Sequence[ChunkT], query_vector: Sequence[float] | None = None, model: str | None = None
+) -> list[tuple[ChunkT, float]]:
+    """Chunks ranked by meaning and keywords together (reciprocal rank fusion of BM25 and cosine
+    similarity), best first. Without a query vector, or chunks embedded by another model, BM25 alone."""
+    keyword = bm25(query, chunks)
+    if not chunks or not _has_vectors(chunks, query_vector, model):
+        return keyword
+    vectors = [_vector(chunk, model, len(query_vector)) for chunk in chunks]
+    similarity = {id(chunk): sum(a * b for a, b in zip(vector, query_vector)) for chunk, vector in zip(chunks, vectors)}
+    by_meaning = sorted(chunks, key=lambda chunk: -similarity[id(chunk)])
+    fused = {id(chunk): 0.0 for chunk in chunks}
+    for rank, (chunk, score) in enumerate(keyword, start=1):
+        if score > 0:
+            fused[id(chunk)] += 1 / (RRF_K + rank)
+    for rank, chunk in enumerate(by_meaning, start=1):
+        fused[id(chunk)] += 1 / (RRF_K + rank)
+    return sorted(((chunk, fused[id(chunk)]) for chunk in chunks), key=lambda pair: -pair[1])
+
+
 def source_passages(
-    query: str, mapped: Sequence[ChunkT], everything: Sequence[ChunkT], budget_tokens: int
+    query: str,
+    mapped: Sequence[ChunkT],
+    everything: Sequence[ChunkT],
+    budget_tokens: int,
+    query_vector: Sequence[float] | None = None,
+    model: str | None = None,
 ) -> list[ChunkT]:
-    """The passages to build a question from, within `budget_tokens`, in document order (as given)."""
+    """The passages to build a question from, within `budget_tokens`, in document order (as given).
+    With a query vector, chunks are ranked by meaning and keywords together (`hybrid`)."""
     def fits(chunks: Sequence[ChunkT]) -> bool:
         return sum(estimate_tokens(chunk.text) for chunk in chunks) <= budget_tokens
 
     if everything and fits(everything):
         return list(everything)
-    pool = list(mapped) if mapped else [chunk for chunk, score in bm25(query, everything) if score > 0]
+    if mapped:
+        pool = list(mapped)
+    else:
+        # Keyword matches, plus the chunks closest in meaning when the document has vectors.
+        ranked = hybrid(query, everything, query_vector, model)
+        keep = {id(chunk) for chunk, score in bm25(query, everything) if score > 0}
+        if _has_vectors(everything, query_vector, model):
+            keep |= {id(chunk) for chunk, _ in ranked[:VECTOR_CANDIDATES]}
+        pool = [chunk for chunk, _ in ranked if id(chunk) in keep]
     chosen: list[ChunkT] = []
-    for chunk, _ in bm25(query, pool):
+    ranking = hybrid(query, pool, query_vector, model)
+    for chunk, _ in ranking:
         if fits([*chosen, chunk]):
             chosen.append(chunk)
-    if not chosen and pool:
-        chosen = [bm25(query, pool)[0][0]]  # One passage, even over the budget, rather than none.
+    if not chosen and ranking:
+        chosen = [ranking[0][0]]  # One passage, even over the budget, rather than none.
     order = {id(chunk): index for index, chunk in enumerate(everything)}
     return sorted(chosen, key=lambda chunk: order.get(id(chunk), 0))
