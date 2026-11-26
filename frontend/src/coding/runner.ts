@@ -213,6 +213,17 @@ import io, json, sys, time, traceback
 from collections import deque
 
 MAX_NODES = 100000
+# Every node built from a test or read back from a result. Unlinked after each test: Python frees a long
+# chain of nodes recursively, which overflows WebAssembly's small stack (from about 1,200 nodes).
+_nodes = []
+
+
+def _unlink():
+    for node in _nodes:
+        for name in ("next", "left", "right"):
+            if hasattr(node, name):
+                setattr(node, name, None)
+    _nodes.clear()
 
 
 class TreeNode:
@@ -229,12 +240,14 @@ def _build_tree(values):
     if not values or values[0] is None:
         return None
     root = TreeNode(values[0])
+    _nodes.append(root)
     queue, index = deque([root]), 1
     while queue and index < len(values):
         node = queue.popleft()
         for side in ("left", "right"):
             if index < len(values) and values[index] is not None:
                 child = TreeNode(values[index])
+                _nodes.append(child)
                 setattr(node, side, child)
                 queue.append(child)
             index += 1
@@ -251,6 +264,7 @@ def _tree_values(root):
         count += 1
         if count > MAX_NODES:
             raise ValueError("the returned tree is too large")
+        _nodes.append(node)
         out.append(node.val)
         queue.append(node.left)
         queue.append(node.right)
@@ -263,12 +277,14 @@ def _build_list(values):
     head = None
     for value in reversed(values or []):
         head = ListNode(value, head)
+        _nodes.append(head)
     return head
 
 
 def _list_values(head):
     out = []
     while head is not None:
+        _nodes.append(head)
         out.append(head.val)
         if len(out) > MAX_NODES:
             raise ValueError("the returned list is too long, or has a cycle")
@@ -321,6 +337,8 @@ def _run(code, name, tests_json, max_printed, post, shape_json):
             error = traceback.format_exception_only(type(caught), caught)[-1].strip()[:400]
         finally:
             sys.stdout = sys.__stdout__
+            result = args = None
+            _unlink()
         post(json.dumps({"kind": "result", "index": index, "output": output, "error": error,
                          "ms": (time.perf_counter() - started) * 1000, "printed": printed.getvalue()[:max_printed]}))
 `

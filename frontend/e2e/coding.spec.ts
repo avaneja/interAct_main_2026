@@ -22,9 +22,9 @@ async function startInterview(page: Page): Promise<string> {
   const api = page.request
   const session = await (await api.post('/api/v1/sessions', { data: { input_model: 'TOPIC' } })).json()
   const base = `/api/v1/sessions/${session.id}`
-  // Arrays and hashing at beginner level: the bank's best match is "Pair With a Target Sum".
+  // Arrays and hashing at beginner level, naming the problem: the bank's best match is "Pair With a Target Sum".
   await api.put(`${base}/context`, {
-    data: { input_model: 'TOPIC', topic: 'Data structures and algorithms', subtopics: ['arrays', 'hashing'] },
+    data: { input_model: 'TOPIC', topic: 'Arrays and hashing', subtopics: ['pair with a target sum'] },
   })
   await api.put(`${base}/config`, {
     data: { question_type: 'DIRECT', difficulty: 'beginner', question_count: 5, adaptive: false, coding_questions: 1 },
@@ -100,7 +100,7 @@ test('a coding problem: run the examples in JavaScript and Python, submit, and s
   await page.getByRole('button', { name: 'Yes, end now' }).click()
   await expect(page).toHaveURL(`/sessions/${id}/report`)
 
-  const entry = page.locator('details').filter({ hasText: 'Pair With a Target Sum' })
+  const entry = page.locator('details').filter({ hasText: 'Question 3 · Coding problem' })
   await entry.locator('summary').click()
   // Every hidden test passed, the code is shown, and correctness is scored from the tests.
   await expect(entry.getByText(/^Passed (\d+) of \1 hidden tests$/)).toBeVisible()

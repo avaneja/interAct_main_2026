@@ -11,11 +11,12 @@ from app.coding.structures import build_list, build_tree, list_values, normalise
 from app.models.enums import Difficulty
 from tools.coding_bank.build import build_bank, dump
 
-# Topics still being filled in may have fewer; every other topic needs this many per level.
+# Every topic needs this many problems at each level.
 PER_LEVEL = 5
-FILLING_IN: set[str] = {
-    "arrays", "binary-search", "bit-manipulation", "dynamic-programming", "graphs", "hashing", "intervals",
-    "math", "matrix", "sliding-window", "sorting", "stack", "strings", "two-pointers",
+TOPICS = {
+    "arrays", "backtracking", "binary-search", "bit-manipulation", "dynamic-programming", "graphs", "greedy",
+    "hashing", "heap", "intervals", "linked-list", "math", "matrix", "prefix-sums", "queue", "sliding-window",
+    "sorting", "stack", "strings", "trees", "trie", "two-pointers",
 }
 
 
@@ -35,7 +36,8 @@ def test_the_bank_matches_its_checked_sources():
 
 def test_every_topic_has_enough_problems_at_every_level():
     counts = Counter((p.topic, p.difficulty) for p in PROBLEMS)
-    for topic in {p.topic for p in PROBLEMS} - FILLING_IN:
+    assert {p.topic for p in PROBLEMS} == TOPICS
+    for topic in TOPICS:
         for level in Difficulty:
             assert counts[(topic, level)] >= PER_LEVEL, f"{topic} has {counts[(topic, level)]} {level.value} problems"
 
