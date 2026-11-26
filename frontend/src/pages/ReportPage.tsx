@@ -209,7 +209,7 @@ function QuestionDetails({ question }: { question: QuestionReport }) {
           <p className="font-mono text-[0.7rem] tracking-wide text-ink-dim">
             Question {question.sequence} · {styleLabel(question.type)} · {question.competency} · {difficultyLabel(question.difficulty)}
           </p>
-          <p className="mt-1 text-ink">{question.prompt}</p>
+          <p className="mt-1 text-ink">{question.coding ? question.coding.problem.title : question.prompt}</p>
         </div>
         <span className="flex shrink-0 items-center gap-3">
           <span className="rounded-md border border-neon/30 bg-neon/[0.08] px-2 py-0.5 font-mono text-sm font-semibold text-neon">
@@ -222,10 +222,14 @@ function QuestionDetails({ question }: { question: QuestionReport }) {
       </summary>
       <div className="space-y-4 border-t border-line p-5 text-sm">
         {question.grounding && <SourceNote grounding={question.grounding} />}
-        <div>
-          <h3 className="font-semibold text-ink-soft">Your answer</h3>
-          <p className="mt-1 whitespace-pre-wrap text-ink-dim">{question.answer ?? 'You did not answer this question.'}</p>
-        </div>
+        {question.coding ? (
+          <CodingAnswer coding={question.coding} explanation={question.answer} />
+        ) : (
+          <div>
+            <h3 className="font-semibold text-ink-soft">Your answer</h3>
+            <p className="mt-1 whitespace-pre-wrap text-ink-dim">{question.answer ?? 'You did not answer this question.'}</p>
+          </div>
+        )}
         {question.follow_ups.length > 0 && (
           <div className="space-y-3 border-l-2 border-line pl-3">
             {question.follow_ups.map((followUp, index) => (
@@ -247,7 +251,7 @@ function QuestionDetails({ question }: { question: QuestionReport }) {
               {evaluation.criteria.map((criterion) => (
                 <li key={criterion.name} className="rounded-lg border border-line bg-white/[0.03] p-3">
                   <div className="flex justify-between">
-                    <span className="font-medium capitalize text-ink">{criterion.name}</span>
+                    <span className="font-medium capitalize text-ink">{criterion.name.replace(/_/g, ' ')}</span>
                     <span className="text-ink-dim">
                       {criterion.score}/{criterion.max_score}
                     </span>
@@ -289,6 +293,50 @@ function QuestionDetails({ question }: { question: QuestionReport }) {
         )}
       </div>
     </details>
+  )
+}
+
+function CodingAnswer({ coding, explanation }: { coding: NonNullable<QuestionReport['coding']>; explanation: string | null }) {
+  const allPassed = coding.tests_total > 0 && coding.tests_passed === coding.tests_total
+  return (
+    <div className="space-y-3">
+      <div>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-semibold text-ink-soft">
+            Your code{coding.language ? ` (${coding.language === 'python' ? 'Python' : 'JavaScript'})` : ''}
+          </h3>
+          <span className={`font-mono text-xs ${allPassed ? 'text-ok' : 'text-warn'}`}>
+            Passed {coding.tests_passed} of {coding.tests_total} hidden tests
+          </span>
+        </div>
+        {coding.source ? (
+          <pre className="mt-1 max-h-80 overflow-auto rounded-lg border border-line bg-black/40 p-3 font-mono text-xs leading-relaxed text-ink-soft">
+            {coding.source}
+          </pre>
+        ) : (
+          <p className="mt-1 text-ink-dim">You did not submit code for this problem.</p>
+        )}
+      </div>
+      <div>
+        <h3 className="font-semibold text-ink-soft">Your explanation</h3>
+        <p className="mt-1 whitespace-pre-wrap text-ink-dim">{explanation || 'You did not explain your approach.'}</p>
+      </div>
+      {coding.practice.length > 0 && (
+        <div>
+          <h3 className="font-semibold text-ink-soft">Practise similar problems on Codeforces</h3>
+          <ul className="mt-1 space-y-1">
+            {coding.practice.map((link) => (
+              <li key={link.url}>
+                <a className="text-neon underline-offset-2 hover:underline" href={link.url} target="_blank" rel="noreferrer">
+                  {link.name}
+                </a>{' '}
+                <span className="font-mono text-xs text-ink-faint">rating {link.rating}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   )
 }
 

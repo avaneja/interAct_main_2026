@@ -24,3 +24,8 @@ export function saveDraft(questionId: string, text: string): void {
 export function clearDraft(questionId: string): void {
   saveDraft(questionId, '')
 }
+
+/** Forget a coding problem's unsent code and explanation, once it has been sent. */
+export function clearCodingDraft(questionId: string): void {
+  for (const part of ['language', 'python', 'javascript', 'explanation']) clearDraft(`${questionId}:${part}`)
+}

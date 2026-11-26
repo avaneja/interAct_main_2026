@@ -93,6 +93,12 @@ function PlanReview({ session }: { session: SessionView }) {
               <dt className="inline text-ink-dim">Questions: </dt>
               <dd className="inline">{config.question_count}</dd>
             </div>
+            {(config.coding_questions ?? 0) > 0 && (
+              <div>
+                <dt className="inline text-ink-dim">Coding problems: </dt>
+                <dd className="inline">{config.coding_questions}, solved in a code editor during the call</dd>
+              </div>
+            )}
             <div>
               <dt className="inline text-ink-dim">Mode: </dt>
               <dd className="inline">{config.adaptive ? 'Adaptive (follow-ups, revisits weak areas, paces the difficulty)' : 'Fixed order and level, no follow-ups'}</dd>

@@ -130,6 +130,7 @@ Typical inputs are lecture notes or chapters (roughly 5–60 pages), so the MVP 
 | Difficulty | Beginner; intermediate; advanced |
 | Question count | Suggested MVP: 5, 10, or 15 |
 | Adaptive follow-ups | On by default; user may disable |
+| Coding problems | 0 to 3 of the questions, solved in a code editor during the call (§2.3.1) |
 | Feedback timing | End-of-interview by default |
 | Topic coverage | Display proposed competencies/subtopics before confirmation |
 | Source constraint | In Model B, questions should be grounded in the uploaded document |
@@ -144,6 +145,16 @@ Typical inputs are lecture notes or chapters (roughly 5–60 pages), so the MVP 
 - **Mixed:** Selects across types using an explicit mix policy.
 
 **Enforcement:** Store `question_type` in the session configuration and on every generated question. Validate question output against the requested style using schema checks and an optional lightweight LLM classifier. Regenerate or flag mismatches. A case-based question should include a concrete case; a scenario-based question should include a situation and decision constraints.
+
+### 2.3.1 Coding problems
+
+Up to three planned questions can be coding problems (`coding_questions`, 0 to 3). They are spread through the interview and never come first. A topic that sounds like a coding interview (DSA, algorithms, coding and similar) starts with one selected.
+
+- **Where problems come from:** a bank of 36 original problems in `backend/app/coding/problems.py`, 12 per level. Each one is a function to write with typed examples, constraints and 4 to 6 hidden tests, some large enough to catch slow solutions. Each problem has a reference solution on the server, and the expected output of every test is computed from it, so no answer is typed in by hand. Problems are not copied from LeetCode, GeeksforGeeks or CodeChef, whose terms forbid that. A problem is picked to match the topic's words and the paced difficulty, and is never repeated in one interview. No model is called to pick or write it.
+- **In the call:** the editor opens in the main area and the call moves to a side column. The editor is CodeMirror 6, loaded only when a problem is shown. It shows the statement, examples, constraints and starter code, with Python 3 or JavaScript to choose from. Maya says the problem's name instead of reading it out. *Run examples* runs the code on the examples and shows what was expected and what came back. *Submit solution* runs the hidden tests and sends the code with an optional explanation. Unsent code is kept in the browser.
+- **Running code:** everything runs in the candidate's browser, so the server never runs untrusted code. JavaScript runs in a Web Worker. Python runs in Pyodide 314.0.7 (CPython 3.14 in WebAssembly, loaded from jsDelivr in a module worker and downloaded ahead while the problem is read). Every run has a 10-second limit, and a worker past it is stopped, so an endless loop cannot freeze the call.
+- **Grading (`coding-v1` rubric, `code-evaluation-v1` prompt):** the browser sends back only what the function returned for each hidden test. The server compares those values as JSON with expected outputs it never sends out. *Correctness* (0 to 3) is set from the tests alone: none, under half, half or more, or all passed. The grader model scores *approach* (0 to 2: sound, with its time and space cost and edge cases explained) and *code quality* (0 to 2) from the code and the explanation. Untouched starter code scores zero without a model call. If the code comes with little or no explanation, Maya asks for the approach and its complexity as a follow-up. In adaptive mode, the tests also pace the difficulty: all passed counts as strong, under half as weak. A determined candidate could send made-up results; this is a practice tool, so the check is there to grade honest work fairly.
+- **Report:** the code, how many hidden tests it passed, the explanation, and up to three similar problems to practise on Codeforces. These are found through Codeforces' official API (`problemset.problems`) by the problem's main topic and a rating that matches its level (800–1100, 1200–1500, 1600–1900), and cached for a day. Only names and links are used; if the API is down, the report simply has no links.
 
 ### 2.4 Live interview (call)
 

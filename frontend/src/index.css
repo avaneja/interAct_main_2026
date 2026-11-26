@@ -417,3 +417,16 @@ html.lenis body {
     animation: none;
   }
 }
+
+/* The coding editor pops up into the call. */
+@media (prefers-reduced-motion: no-preference) {
+  .coding-pop {
+    animation: coding-pop 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+  }
+}
+@keyframes coding-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}

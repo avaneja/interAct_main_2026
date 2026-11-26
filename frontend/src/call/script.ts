@@ -34,6 +34,14 @@ export function questionIntroLine(sequence: number, questionCount: number): stri
   return `Here's question ${sequence}.`
 }
 
+/** Said instead of reading a coding problem aloud: its statement and examples are on screen. */
+export function codingIntroLine(title: string): string {
+  return (
+    `This one is a coding problem: ${title}. It's on your screen now. Write your solution in the editor and ` +
+    `run the examples to check it. When you submit, tell me about your approach and its complexity.`
+  )
+}
+
 /** A short sound of listening straight after an answer, while the reply is being thought out. */
 export function fillerLine(turn: number): string {
   return FILLERS[(turn - 1) % FILLERS.length]

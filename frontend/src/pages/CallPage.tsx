@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { ApiError, api } from '../api/client'
-import type { AnswerResult, ChatReply, DeliverySignals, QuestionView, SessionView } from '../api/types'
+import type { AnswerResult, ChatReply, CodeSubmission, DeliverySignals, QuestionView, SessionView } from '../api/types'
 import { useAuth } from '../auth/context'
 import AnswerPanel from '../call/AnswerPanel'
 import CallStage, { CallTimer, type Caption } from '../call/CallStage'
@@ -17,6 +17,7 @@ import {
   STILL_THINKING_LINE,
   WARM_UP_QUESTION,
   WRAP_UP_LINE,
+  codingIntroLine,
   fillerLine,
   goodbyeLine,
   linesAfterAnswer,
@@ -25,6 +26,7 @@ import {
   welcomeBackLine,
 } from '../call/script'
 import SelfView from '../call/SelfView'
+import CodingWorkspace from '../coding/CodingWorkspace'
 import { browserSpeaker, canUseBrowserVoice, captionSpeaker, unlockAudio, voiceSpeaker, type Speaker } from '../call/speaker'
 import { useCamera } from '../call/useCamera'
 import { useFullScreen } from '../call/useFullScreen'
@@ -32,7 +34,7 @@ import { useVoice } from '../call/useVoice'
 import type { Voice } from '../call/voice'
 import { Alert, Button, Card } from '../components/ui'
 import WaitingNotice from '../components/WaitingNotice'
-import { clearDraft } from '../lib/drafts'
+import { clearCodingDraft, clearDraft } from '../lib/drafts'
 import { pathForSession } from '../lib/sessionRoutes'
 import { useLoad } from '../lib/useLoad'
 
@@ -255,7 +257,8 @@ function Call({ initialSession, initialQuestion }: { initialSession: SessionView
   const ask = (next: QuestionView, before: string[]) => {
     setQuestion(next)
     setAnswerError(null)
-    return speakThenListen([...before, next.prompt], 'question')
+    // A coding problem is read on screen; saying all of it aloud would take minutes.
+    return speakThenListen([...before, next.coding ? codingIntroLine(next.coding.title) : next.prompt], 'question')
   }
 
   const startClosing = (before: string[]) => speakThenListen([...before, WRAP_UP_LINE], 'closing')
@@ -311,7 +314,7 @@ function Call({ initialSession, initialQuestion }: { initialSession: SessionView
     await ask(next, [next.lead_in ?? questionIntroLine(next.sequence, total)])
   }
 
-  const submit = async (text: string, how: { spoken: boolean }) => {
+  const submit = async (text: string, how: { spoken: boolean }, code?: CodeSubmission) => {
     if (!question) return
     const current = question
     setAnswerError(null)
@@ -319,7 +322,7 @@ function Call({ initialSession, initialQuestion }: { initialSession: SessionView
     let result: AnswerResult
     try {
       const delivery = deliveryOf(how.spoken)
-      result = await whileThinking(() => api.submitAnswer(sessionId, current.id, text, delivery))
+      result = await whileThinking(() => api.submitAnswer(sessionId, current.id, text, delivery, code))
     } catch (caught) {
       if (!alive.current) return
       // The model failed after the answer was saved: nothing was lost, and it can be retried.
@@ -333,6 +336,7 @@ function Call({ initialSession, initialQuestion }: { initialSession: SessionView
       return
     }
     clearDraft(current.id)
+    if (code) clearCodingDraft(current.id)
     await continueAfter(result)
   }
 
@@ -624,6 +628,19 @@ function Call({ initialSession, initialQuestion }: { initialSession: SessionView
       )
     }
     if (!question) return null
+    if (question.coding) {
+      return (
+        <div className="flex flex-col gap-3">
+          {!sending && (
+            <Card className="p-3 text-sm text-ink-dim">
+              Solve the problem in the editor. {preset.name} is listening for your submission.
+            </Card>
+          )}
+          {thinking}
+          {callError && <Alert>{callError}</Alert>}
+        </div>
+      )
+    }
     return (
       <div className="flex h-full flex-col gap-3">
         <AnswerPanel
@@ -656,6 +673,20 @@ function Call({ initialSession, initialQuestion }: { initialSession: SessionView
       interviewer={<InterviewerTile name={preset.name} activity={stage === 'lobby' ? 'idle' : activity} />}
       self={<SelfView stream={camera.status === 'on' ? camera.stream : null} name={displayName} trackingEyes={trackingEyes} />}
       panel={panel}
+      workspace={
+        stage !== 'lobby' && exchange === 'question' && question?.coding ? (
+          <CodingWorkspace
+            key={question.id}
+            draftKey={question.id}
+            problem={question.coding}
+            label={questionLabel(question)}
+            interviewerName={preset.name}
+            sending={sending}
+            error={answerError}
+            onSubmit={(code, explanation) => void submit(explanation, { spoken: false }, code)}
+          />
+        ) : undefined
+      }
       caption={caption}
       captionsOn={captionsOn}
       header={

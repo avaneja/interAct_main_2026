@@ -108,6 +108,7 @@ describe('settings page', () => {
     expect(router.state.location.pathname).toBe('/sessions/s-1/plan')
     expect(mockedApi.setConfig).toHaveBeenCalledWith('s-1', {
       question_type: 'CASE_BASED', difficulty: 'advanced', question_count: 10, adaptive: false, feedback_timing: 'END',
+      coding_questions: 0,
     })
   })
 
