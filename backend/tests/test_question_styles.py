@@ -8,7 +8,8 @@ from app.schemas import InterviewConfig, InterviewContext
 from app.services import prompts
 from app.services.question_styles import DIFFICULTY_GUIDE, MIX_ORDER, STYLES, mix_plan, question_type_for
 
-CONCRETE = [t for t in QuestionType if t is not QuestionType.MIXED]
+# Styles a model writes questions in; CODING problems come from the bank instead.
+CONCRETE = [t for t in QuestionType if t not in (QuestionType.MIXED, QuestionType.CODING)]
 
 
 def test_every_concrete_style_is_defined_and_mixed_is_not():

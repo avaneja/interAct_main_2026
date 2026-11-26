@@ -28,6 +28,8 @@ class QuestionType(StrEnum):
     CASE_BASED = "CASE_BASED"
     SCENARIO_BASED = "SCENARIO_BASED"
     APPLICATION = "APPLICATION"
+    # A problem from the coding bank (app/coding), solved in the editor; never written by a model.
+    CODING = "CODING"
     MIXED = "MIXED"  # Config only; a generated question always has a concrete type.
 
 

@@ -9,7 +9,7 @@ from app.models.enums import AuthProvider, Difficulty, InputModel, QuestionType
 from app.schemas import AnswerEvaluation, InterviewConfig, InterviewContext
 from app.services import interview as svc
 from app.services import prompts
-from app.services.rubrics import REASONING, RECALL, RUBRICS, rubric_for
+from app.services.rubrics import CODING, REASONING, RECALL, RUBRICS, rubric_for
 
 ANSWER = "Overfitting is when a model memorises noise in the training data " * 3
 
@@ -31,8 +31,10 @@ def test_rubric_totals():
 
 
 @pytest.mark.parametrize("question_type", [t for t in QuestionType if t is not QuestionType.MIXED])
-def test_direct_questions_use_recall_and_the_rest_use_reasoning(question_type):
+def test_direct_questions_use_recall_coding_its_own_and_the_rest_use_reasoning(question_type):
     expected = RECALL if question_type is QuestionType.DIRECT else REASONING
+    if question_type is QuestionType.CODING:
+        expected = CODING
 
     assert rubric_for(question_type) is expected
 

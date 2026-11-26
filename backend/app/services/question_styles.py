@@ -122,6 +122,12 @@ def mix_plan(config_type: Q, question_count: int) -> list[Q]:
     return [question_type_for(config_type, sequence) for sequence in range(1, question_count + 1)]
 
 
+def coding_slots(question_count: int, coding_questions: int) -> set[int]:
+    """Which planned questions are coding problems: spread evenly, never the first (the warm-in)."""
+    k = min(coding_questions, question_count - 1)
+    return {((i + 1) * question_count) // (k + 1) + 1 for i in range(k)}
+
+
 def competency_for(topic: str, subtopics: list[str], sequence: int) -> str:
     """The focus of question `sequence`: subtopics in turn, or the whole topic if there are none."""
     competencies = subtopics or [topic]

@@ -4,10 +4,10 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 from app.models.enums import InputModel, QuestionType, SessionState
-from app.schemas.interview import DeliverySignals, QuestionView
+from app.schemas.interview import CodeSubmission, DeliverySignals, QuestionView
 
 AnswerText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)]
 
@@ -42,9 +42,18 @@ class AnswerSubmit(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question_id: uuid.UUID
-    text: AnswerText
+    # May be empty only with code: a coding answer's explanation is optional.
+    text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=10_000)]
     # How the answer was given, measured in the browser. Never part of the score.
     delivery: DeliverySignals | None = None
+    # Coding problems only: the solution and the browser's results on the hidden tests.
+    code: CodeSubmission | None = None
+
+    @model_validator(mode="after")
+    def check_text(self) -> "AnswerSubmit":
+        if not self.text and self.code is None:
+            raise ValueError("an answer needs text")
+        return self
 
 
 class AnswerResult(BaseModel):

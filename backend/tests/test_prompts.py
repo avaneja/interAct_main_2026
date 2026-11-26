@@ -9,7 +9,7 @@ from app.models.enums import AuthProvider, Difficulty, InputModel, QuestionType
 from app.schemas import InterviewConfig, InterviewContext
 from app.services import interview as svc
 from app.services import prompts
-from app.services.rubrics import REASONING
+from app.services.rubrics import CODING, REASONING
 
 # Pinned fingerprints of each prompt version, taken from the samples below.
 # If a prompt's text changes, its fingerprint changes and this test fails:
@@ -29,6 +29,7 @@ FINGERPRINTS = {
     "topics-v1": "c6c5e17a4935f8ec",
     "doc-question-v1": "37ff36653957f0ec",
     "doc-evaluation-v1": "62dd6344f56c1dbd",
+    "code-evaluation-v1": "7f7fe8638e629082",
 }
 
 
@@ -73,6 +74,11 @@ def sample_requests():
             context=InterviewContext.model_validate({"input_model": "TOPIC", "topic": "Lecture 4", "subtopics": ["folds"]}),
             config=config, sequence=1, question_type=QuestionType.CONCEPTUAL, competency="folds",
             previous_prompts=[], passages=[("c2", "page 3", "Each fold is held out once.")]),
+        "evaluate_code": prompts.code_evaluation_request(
+            question_prompt="Coding problem: Pair With a Target Sum.", difficulty=Difficulty.BEGINNER,
+            competency="Coding problem", language="python", code="def pair_with_sum(nums, target):\n    return []",
+            explanation="I use a hash map.", tests_passed=3, tests_total=4, correctness_score=2,
+            criteria=CODING.criteria_json()),
         "evaluate_document_answer": prompts.document_evaluation_request(
             passages=[("page 3", "Each fold is held out once.")],
             question_prompt="Why hold out each fold once?", question_type=QuestionType.CONCEPTUAL,

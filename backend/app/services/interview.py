@@ -67,6 +67,9 @@ from app.models import (
     Rubric,
     User,
 )
+from app.coding import judge
+from app.coding.problems import BY_ID as CODING_PROBLEMS
+from app.coding.problems import pick as pick_problem
 from app.core.config import get_settings
 from app.models.enums import (
     AuthProvider,
@@ -81,6 +84,7 @@ from app.models.enums import (
 )
 from app.schemas import (
     AnswerEvaluation,
+    CodeSubmission,
     CriterionScore,
     DeliverySignals,
     GeneratedQuestion,
@@ -105,15 +109,19 @@ from app.services.evidence import (
     shares_no_terms,
     verify_evidence,
 )
-from app.services.question_styles import competency_for, question_type_for, style_rule_problem
+from app.services.question_styles import coding_slots, competency_for, question_type_for, style_rule_problem
 from app.services.retrieval import source_passages
 from app.services.reporting import build_report
-from app.services.rubrics import RubricSpec, rubric_for
+from app.services.rubrics import RubricSpec, rubric_for, tests_score
 from app.services.state_machine import Event, next_state
 
 LLM_ATTEMPTS = 2
 STYLE_ATTEMPTS = 2
 MAX_FOLLOW_UPS = 2
+# The focus of every coding problem, so the report groups them together.
+CODING_COMPETENCY = "Coding problem"
+# Asked when a coding answer comes with little or no explanation.
+CODING_FOLLOW_UP = "Can you walk me through your approach, and its time and space complexity?"
 
 
 class InterviewError(Exception):
@@ -451,6 +459,26 @@ class CheckedQuestion:
     style_note: str | None = None
     grounding_status: GroundingStatus = GroundingStatus.NOT_APPLICABLE
     grounding_note: str | None = None
+    coding_problem_id: str | None = None
+
+
+def _is_coding_slot(config: InterviewConfig, sequence: int) -> bool:
+    return sequence in coding_slots(config.question_count, config.coding_questions)
+
+
+def _coding_question(db: Session, session: InterviewSession, context: InterviewContext, difficulty: Difficulty) -> CheckedQuestion:
+    """A problem from the coding bank, matched to the topic and difficulty and not asked before in this
+    interview. No model is involved: the problem, its examples and its tests are fixed."""
+    used = {q.coding_problem_id for q in _questions(db, session.id) if q.coding_problem_id}
+    topic_text = " ".join([context.topic, *(context.subtopics or []), context.goal or ""])
+    problem = pick_problem(topic_text, difficulty, used, str(session.id))
+    generated = GeneratedQuestion(
+        type=QuestionType.CODING,
+        competency=CODING_COMPETENCY,
+        difficulty=problem.difficulty,
+        prompt=judge.problem_prompt(problem),
+    )
+    return CheckedQuestion(generated, StyleStatus.UNCHECKED, coding_problem_id=problem.id)
 
 
 def _style_problem(db: Session, llm: LLMClient, session_id: uuid.UUID, question: GeneratedQuestion) -> str | None:
@@ -486,6 +514,8 @@ def _generate_question(
     competency = _competency(db, session, context, config, sequence)
     # In adaptive mode the difficulty follows the candidate's answers (see adaptive_policy).
     config = config.model_copy(update={"difficulty": _difficulty(db, session, config, sequence)})
+    if _is_coding_slot(config, sequence):
+        return _coding_question(db, session, context, config.difficulty)
     if context.input_model is InputModel.DOCUMENT:
         return _generate_document_question(db, llm, session, context, config, sequence, question_type, competency)
     request = prompts.question_request(
@@ -632,6 +662,8 @@ def _competency(
 ) -> str:
     """The focus of planned question `sequence`: the plan's order in fixed mode, the least-covered
     competency so far in adaptive mode (see adaptive_policy)."""
+    if _is_coding_slot(config, sequence):
+        return CODING_COMPETENCY
     if not config.adaptive or sequence == 1:
         return competency_for(context.topic, context.subtopics, sequence)
     history = []
@@ -648,6 +680,11 @@ def _judgement(db: Session, question: Question) -> str | None:
     pairs = _exchange(db, question)
     if not pairs:
         return None
+    code = pairs[0][1].code_json
+    if code:
+        # A coding answer is judged by its tests, which are more reliable than any opinion.
+        share = code["passed"] / code["total"] if code["total"] else 0
+        return "strong" if share == 1 else "weak" if share < 0.5 else "partial"
     judged = pairs[-1][1].assessment
     if judged:
         return judged
@@ -705,8 +742,8 @@ def prepare_next_question(db: Session, session_id: uuid.UUID, llm: LLMClient) ->
         return
     planned = _planned_asked(db, session.id)
     sequence = planned + 1
-    if sequence > config.question_count:
-        return
+    if sequence > config.question_count or _is_coding_slot(config, sequence):
+        return  # Nothing to write: a coding problem comes from the bank, with no model call.
     context, _ = _confirmed_plan(session)
     expected = (_competency(db, session, context, config, sequence), _difficulty(db, session, config, sequence))
     if _prepared(session, sequence, *expected) is not None:
@@ -754,6 +791,7 @@ def _add_question(
         style_note=checked.style_note,
         grounding_status=checked.grounding_status,
         grounding_note=checked.grounding_note,
+        coding_problem_id=checked.coding_problem_id,
     )
     db.add(question)
     return question
@@ -791,8 +829,9 @@ def submit_answer(
     text: str,
     llm: LLMClient,
     delivery: DeliverySignals | None = None,
+    code: CodeSubmission | None = None,
 ) -> SubmitResult:
-    answer = _save_answer(db, user, session_id, question_id, text, delivery)
+    answer = _save_answer(db, user, session_id, question_id, text, delivery, code)
     if answer is None:
         # Already fully processed: return where the interview is now, with the same reaction.
         session = get_session(db, user, session_id)
@@ -813,6 +852,7 @@ def _save_answer(
     question_id: uuid.UUID,
     text: str,
     delivery: DeliverySignals | None = None,
+    code: CodeSubmission | None = None,
 ) -> Answer | None:
     """Store the answer and move to EVALUATING.
 
@@ -824,9 +864,18 @@ def _save_answer(
     if question is None:
         raise NotFound("That question is not part of this interview.")
 
+    problem = CODING_PROBLEMS.get(question.coding_problem_id or "") if question.follow_up == 0 else None
+    if problem is not None and code is None:
+        raise InvalidInput("This is a coding problem: submit your code from the editor.")
+    if problem is None and code is not None:
+        raise InvalidInput("Code can only be submitted for a coding problem.")
+    if problem is None and not text:
+        raise InvalidInput("Write or say an answer first.")
+
     existing = db.scalar(select(Answer).where(Answer.question_id == question.id))
     if existing is not None:
-        if existing.text != text:
+        same_code = (existing.code_json or {}).get("source") == (code.source if code else None)
+        if existing.text != text or not same_code:
             raise Conflict("This question has already been answered.")
         latest = _questions(db, session.id)[-1]
         if session.state is SessionState.EVALUATING and question.id == latest.id:
@@ -844,6 +893,7 @@ def _save_answer(
         session_id=session.id,
         text=text,
         delivery_json=delivery_record(text, delivery) if delivery else None,
+        code_json=judge.grade(problem, code) if problem is not None else None,
     )
     db.add(answer)
     _move(session, Event.SUBMIT_ANSWER)
@@ -852,7 +902,7 @@ def _save_answer(
     except IntegrityError:
         # A double-click raced us and saved the same question's answer first.
         db.rollback()
-        return _save_answer(db, user, session_id, question_id, text, delivery)
+        return _save_answer(db, user, session_id, question_id, text, delivery, code)
     return answer
 
 
@@ -877,6 +927,8 @@ def _score_answers(db: Session, llm: LLMClient, session: InterviewSession) -> No
 def _evaluate(db: Session, llm: LLMClient, answer: Answer) -> None:
     """Score a planned question's answer together with the candidate's replies to its follow-ups."""
     question = db.get(Question, answer.question_id)
+    if answer.code_json and question.coding_problem_id in CODING_PROBLEMS:
+        return _evaluate_code(db, llm, question, answer)
     rubric = db.get(Rubric, question.rubric_id)
     criteria = rubric.criteria_json
     rubric_label = f"{rubric.name}-v{rubric.version}"
@@ -956,6 +1008,94 @@ def _evaluate(db: Session, llm: LLMClient, answer: Answer) -> None:
         db.rollback()  # A parallel retry stored its evaluation first.
 
 
+def _evaluate_code(db: Session, llm: LLMClient, question: Question, answer: Answer) -> None:
+    """Score a coding answer: correctness from the hidden tests, never from a model; the approach and
+    code quality by the grader, from the code and what the candidate said about it."""
+    rubric = db.get(Rubric, question.rubric_id)
+    criteria = rubric.criteria_json
+    rubric_label = f"{rubric.name}-v{rubric.version}"
+    code = answer.code_json
+    problem = CODING_PROBLEMS[question.coding_problem_id]
+    correctness = tests_score(code["passed"], code["total"])
+    follow_ups = [(asked, given) for asked, given in _exchange(db, question) if asked.follow_up > 0]
+
+    explanation, instructions_removed = remove_grader_instructions(answer.text)
+    for asked, given in follow_ups:
+        reply, removed = remove_grader_instructions(given.text)
+        instructions_removed += removed
+        explanation += f"\n\nFollow-up question: {asked.prompt}\nCandidate's reply: {reply}"
+    candidate_text = "\n".join([code["source"], answer.text, *(given.text for _, given in follow_ups)])
+
+    if judge.is_untouched(problem, code):
+        checked = EvidenceCheck(_ungraded(criteria, question.competency, "no code was written"), verified=0, removed=[])
+        insufficient_reason = "no code was written"
+        evaluator_version = f"rule|{rubric_label}|no-code"
+    else:
+        request = prompts.code_evaluation_request(
+            question_prompt=question.prompt,
+            difficulty=question.difficulty,
+            competency=question.competency,
+            language=code["language"],
+            code=code["source"],
+            explanation=explanation.strip(),
+            tests_passed=code["passed"],
+            tests_total=code["total"],
+            correctness_score=correctness,
+            criteria=criteria,
+        )
+
+        def matches_rubric(evaluation: AnswerEvaluation) -> None:
+            returned = {(c.name, c.max_score) for c in evaluation.criteria}
+            if returned != {(c["name"], c["max_score"]) for c in criteria}:
+                raise ValueError("the evaluation does not score exactly the rubric's criteria")
+
+        evaluation = _ask_llm(db, llm, request, AnswerEvaluation, session_id=answer.session_id, check=matches_rubric)
+        # The tests decide correctness, whatever the grader said.
+        tested = [
+            c.model_copy(update={
+                "score": correctness,
+                "reason": f"Passed {code['passed']} of {code['total']} hidden tests.",
+                "evidence_quote": None,
+            }) if c.name == "correctness" else c
+            for c in evaluation.criteria
+        ]
+        evaluation = AnswerEvaluation.model_validate(
+            {**evaluation.model_dump(exclude={"score", "max_score", "criteria"}),
+             "criteria": [c.model_dump() for c in tested], "insufficient_evidence": False}
+        )
+        checked = verify_evidence(evaluation, candidate_text)
+        insufficient_reason = None
+        evaluator_version = f"{llm.model_for(request.purpose)}|{rubric_label}|{request.prompt_version}"
+
+    db.add(
+        Evaluation(
+            answer_id=answer.id,
+            scores_json={
+                **checked.evaluation.model_dump(mode="json", exclude={"criteria"}),
+                "insufficient_reason": insufficient_reason,
+                "instructions_removed": instructions_removed,
+                "evidence": {"quotes_verified": checked.verified, "quotes_removed": len(checked.removed)},
+                "tests": {"passed": code["passed"], "total": code["total"]},
+            },
+            evidence_json=[c.model_dump(mode="json") for c in checked.evaluation.criteria],
+            evaluator_version=evaluator_version,
+        )
+    )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()  # A parallel retry stored its evaluation first.
+
+
+def _said(given: Answer) -> str:
+    """What the interviewer hears from a reply: for a coding answer, also how the code did on the tests."""
+    code = given.code_json
+    if not code:
+        return given.text
+    result = f"(They submitted {code['language']} code that passed {code['passed']} of {code['total']} hidden tests.)"
+    return f"{given.text}\n{result}" if given.text else result
+
+
 def _ungraded(criteria: list[dict], competency: str, reason: str) -> AnswerEvaluation:
     return AnswerEvaluation(
         criteria=[
@@ -1004,7 +1144,8 @@ def _interviewer_turn(
     context, config = _confirmed_plan(session)
     # Fixed mode, the research baseline, never follows up.
     follow_ups_left = MAX_FOLLOW_UPS - latest.follow_up if config.adaptive else 0
-    exchange = [(asked.prompt, given.text) for asked, given in _exchange(db, latest)]
+    exchange = [(asked.prompt, _said(given)) for asked, given in _exchange(db, latest)]
+    latest_reply = _exchange(db, latest)[-1][1]
     request = prompts.interviewer_turn_request(
         topic=context.topic,
         candidate_name=_first_name(user),
@@ -1021,7 +1162,9 @@ def _interviewer_turn(
     # The limits hold even if the model ignores them.
     if follow_ups_left <= 0:
         turn.follow_up = None
-    elif not turn.follow_up and adaptive_policy.needs_rule_follow_up(exchange[-1][1]):
+    elif not turn.follow_up and latest_reply.code_json and adaptive_policy.explains_too_little(latest_reply.text):
+        turn.follow_up = CODING_FOLLOW_UP  # Code with little or no explanation: ask for the reasoning.
+    elif not turn.follow_up and not latest_reply.code_json and adaptive_policy.needs_rule_follow_up(exchange[-1][1]):
         turn.follow_up = adaptive_policy.RULE_FOLLOW_UP
     if turn.follow_up or next_focus is None:
         turn.transition = ""
@@ -1039,7 +1182,7 @@ def _earlier_answers(db: Session, session: InterviewSession, latest: Question) -
     for question in _questions(db, session.id):
         if question.follow_up == 0 and question.sequence < latest.sequence:
             pairs = _exchange(db, question)
-            if pairs:
+            if pairs and pairs[0][1].text.strip():
                 words = pairs[0][1].text.split()
                 text = " ".join(words[:REMEMBERED_WORDS]) + ("…" if len(words) > REMEMBERED_WORDS else "")
                 earlier.append((question.competency, text))

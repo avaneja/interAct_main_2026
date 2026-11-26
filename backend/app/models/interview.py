@@ -137,11 +137,24 @@ class Question(IdMixin, CreatedAtMixin, Base):
         enum_type(StyleStatus), default=StyleStatus.UNCHECKED, server_default=StyleStatus.UNCHECKED.value
     )
     style_note: Mapped[str | None] = mapped_column(Text)
+    # Coding problems only: the bank problem (app/coding/problems.py) this question asks.
+    coding_problem_id: Mapped[str | None] = mapped_column(String(64))
 
     session: Mapped[InterviewSession] = relationship(back_populates="questions")
     answer: Mapped["Answer | None"] = relationship(
         back_populates="question", passive_deletes=True
     )
+
+    @property
+    def coding(self) -> dict[str, Any] | None:
+        """The coding problem as the client sees it, for a planned coding question; otherwise None."""
+        if not self.coding_problem_id or self.follow_up:
+            return None
+        from app.coding.judge import problem_view  # Here, not at the top: app.coding imports the models' enums.
+        from app.coding.problems import BY_ID
+
+        problem = BY_ID.get(self.coding_problem_id)
+        return problem_view(problem) if problem else None
 
 
 class Answer(IdMixin, Base):
@@ -170,6 +183,8 @@ class Answer(IdMixin, Base):
     # Delivery and focus numbers for this answer (see services/delivery.py). Never media,
     # never part of the score.
     delivery_json: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
+    # Coding problems only: the language, the code, and which hidden tests it passed (app/coding/judge.py).
+    code_json: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
 
     question: Mapped[Question] = relationship(back_populates="answer")
     evaluation: Mapped["Evaluation | None"] = relationship(

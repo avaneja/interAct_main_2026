@@ -15,6 +15,18 @@ from app.server.main import app
 from app.models import Base
 
 
+@pytest.fixture(autouse=True)
+def no_codeforces(monkeypatch):
+    """Tests never call the Codeforces API: practice links come from this fixed list."""
+    from app.coding import codeforces
+
+    problems = [
+        {"contestId": 1000 + i, "index": "A", "name": f"Practice {i}", "rating": rating, "tags": ["dp"]}
+        for i, rating in enumerate([800, 900, 1000, 1200, 1300, 1400, 1600, 1700, 1800, 2400])
+    ]
+    monkeypatch.setattr(codeforces, "fetch_problems", lambda tag: problems)
+
+
 @pytest.fixture
 def db_engine():
     """A fresh in-memory SQLite database for each test.

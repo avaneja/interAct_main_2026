@@ -13,6 +13,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.coding import codeforces
+from app.coding.problems import BY_ID as PROBLEMS
 from app.models import Answer, DocumentChunk, Evaluation, InterviewSession, Question
 from app.models.enums import GroundingStatus, StyleStatus
 from app.services.pages import page_segments
@@ -106,6 +108,17 @@ def build_report(db: Session, session: InterviewSession, *, ended_early: bool) -
                 ungrounded.append(question.sequence)
         if question.style_status is StyleStatus.FLAGGED:
             off_style.append(question.sequence)
+        problem = PROBLEMS.get(question.coding_problem_id or "")
+        if problem is not None:
+            entry["coding"] = {
+                "problem": {"id": problem.id, "title": problem.title, "tags": list(problem.tags)},
+                "language": answer.code_json["language"] if answer and answer.code_json else None,
+                "source": answer.code_json["source"] if answer and answer.code_json else None,
+                "tests_passed": answer.code_json["passed"] if answer and answer.code_json else 0,
+                "tests_total": len(problem.hidden),
+                # Similar problems to practise on Codeforces (empty if its API is unreachable).
+                "practice": codeforces.practice_links(problem, question.difficulty, str(session.id)) if answer else [],
+            }
 
         if evaluation is not None:
             scores = evaluation.scores_json
