@@ -182,3 +182,155 @@ def test_the_report_says_which_mode_ran_and_the_order_of_competencies(db, user, 
     report = svc.get_report(db, user, session.id).summary_json
     assert report["mode"] == "adaptive"
     assert report["competency_order"] == ["processes", "memory", "scheduling"]
+
+
+# Pacing the difficulty
+
+
+def judged(assessment, follow_up=None):
+    return json.dumps({"reaction": "Okay.", "follow_up": follow_up, "transition": "Next.", "assessment": assessment})
+
+
+@pytest.mark.parametrize("chosen, judgements, expected", [
+    ("intermediate", [], "intermediate"),
+    ("intermediate", ["strong"], "intermediate"),
+    ("intermediate", ["strong", "strong"], "advanced"),
+    ("intermediate", ["weak", "weak"], "beginner"),
+    ("intermediate", ["strong", "partial", "strong"], "intermediate"),
+    ("intermediate", ["strong", "weak", "strong"], "intermediate"),
+    ("intermediate", ["strong", "strong", "strong", "strong"], "advanced"),
+    ("beginner", ["strong", "strong", "strong", "strong"], "intermediate"),
+    ("beginner", ["weak", "weak"], "beginner"),
+    ("advanced", ["weak", "weak", "weak", "weak"], "intermediate"),
+    ("intermediate", ["strong", "strong", "weak", "weak"], "intermediate"),
+    ("intermediate", [None, "strong", None, "strong"], "intermediate"),
+])
+def test_difficulty_moves_one_level_after_two_in_a_row_and_stays_within_one_of_the_choice(chosen, judgements, expected):
+    from app.models.enums import Difficulty
+
+    assert policy.next_difficulty(Difficulty(chosen), judgements) is Difficulty(expected)
+
+
+def test_two_strong_answers_make_the_next_question_harder(db, user, llm):
+    session, q1 = start(db, user, llm, adaptive=True)
+    llm.queue_for("interviewer_turn", judged("strong"), judged("strong"))
+    q2 = answer(db, user, session, q1, STRONG, llm)
+    q3 = answer(db, user, session, q2, STRONG, llm)
+
+    assert [q.difficulty.value for q in (q1, q2, q3)] == ["intermediate", "intermediate", "advanced"]
+    request = [r for r in llm.requests if r.purpose == "generate_question"][-1]
+    assert "Difficulty: advanced" in request.user
+
+
+def test_two_weak_answers_make_the_next_question_easier(db, user, llm):
+    session, q1 = start(db, user, llm, adaptive=True)
+    llm.queue_for("interviewer_turn", judged("weak"), judged("weak"))
+    q2 = answer(db, user, session, q1, STRONG, llm)
+    q3 = answer(db, user, session, q2, STRONG, llm)
+
+    assert q3.difficulty.value == "beginner"
+
+
+def test_the_judgement_after_the_follow_ups_is_the_one_that_counts(db, user, llm):
+    session, q1 = start(db, user, llm, adaptive=True)
+    llm.queue_for("interviewer_turn", judged("weak", follow_up="Can you give an example?"), judged("strong"),
+                  judged("strong"))
+    follow_up = answer(db, user, session, q1, STRONG, llm)
+    q2 = answer(db, user, session, follow_up, STRONG, llm)
+    q3 = answer(db, user, session, q2, STRONG, llm)
+
+    assert q3.difficulty.value == "advanced"
+
+
+def test_fixed_mode_keeps_the_chosen_difficulty(db, user, llm):
+    session, q1 = start(db, user, llm, adaptive=False)
+    llm.queue_for("interviewer_turn", judged("strong"), judged("strong"), judged("strong"))
+    question = q1
+    for _ in range(3):
+        question = answer(db, user, session, question, STRONG, llm)
+
+    assert {q.difficulty.value for q in planned(db, session)} == {"intermediate"}
+
+
+def test_without_a_judgement_non_answers_still_ease_the_difficulty_but_length_never_raises_it(db, user, llm):
+    session, q1 = start(db, user, llm, adaptive=True)
+    q2 = answer(db, user, session, q1, STRONG, llm)
+    q3 = answer(db, user, session, q2, STRONG, llm)
+    assert q3.difficulty.value == "intermediate"
+
+    q4 = answer(db, user, session, q3, "I don't know", llm)
+    q5 = answer(db, user, session, q4, "I don't know", llm)
+    assert q5.difficulty.value == "beginner"
+
+
+def test_a_question_prepared_at_another_difficulty_is_not_used(db, user, llm):
+    session, q1 = start(db, user, llm, adaptive=True)
+    llm.queue_for("interviewer_turn", judged("strong"))
+    q2 = answer(db, user, session, q1, STRONG, llm)
+    svc.prepare_next_question(db, session.id, llm)  # Written for intermediate, before q2 is judged.
+    assert svc.get_session(db, user, session.id).prepared_json["question"]["difficulty"] == "intermediate"
+    llm.queue_for("interviewer_turn", judged("strong"))
+
+    q3 = answer(db, user, session, q2, STRONG, llm)
+
+    assert q3.difficulty.value == "advanced"
+
+
+def test_the_judgement_is_never_shown_to_the_candidate(client, fake_llm):
+    sid = client.post("/api/v1/sessions", json={"input_model": "TOPIC"}).json()["id"]
+    client.put(f"/api/v1/sessions/{sid}/context", json={"input_model": "TOPIC", "topic": "OS", "subtopics": PLAN})
+    client.put(f"/api/v1/sessions/{sid}/config", json={"question_type": "DIRECT", "difficulty": "beginner",
+                                                       "question_count": 5})
+    client.post(f"/api/v1/sessions/{sid}/confirm")
+    question = client.post(f"/api/v1/sessions/{sid}/start").json()
+    fake_llm.queue_for("interviewer_turn", judged("weak"))
+
+    result = client.post(f"/api/v1/sessions/{sid}/answers", json={"question_id": question["id"], "text": STRONG})
+
+    assert "assessment" not in result.text and "weak" not in result.text
+
+
+def test_the_report_shows_how_the_difficulty_moved(db, user, llm):
+    session, q1 = start(db, user, llm, adaptive=True)
+    llm.queue_for("interviewer_turn", judged("strong"), judged("strong"))
+    q2 = answer(db, user, session, q1, STRONG, llm)
+    answer(db, user, session, q2, STRONG, llm)
+    svc.finish(db, user, session.id, llm)
+
+    report = svc.get_report(db, user, session.id).summary_json
+    assert report["difficulty_path"] == ["intermediate", "intermediate", "advanced"]
+
+
+# Maya remembers earlier answers
+
+
+def test_the_interviewer_sees_what_the_candidate_said_on_earlier_questions(db, user, llm):
+    session, q1 = start(db, user, llm, adaptive=False)
+    q2 = answer(db, user, session, q1, STRONG, llm)
+    answer(db, user, session, q2, "Memory is split into fixed-size pages so a process can use more than RAM holds.",
+           llm)
+
+    turn = [r for r in llm.requests if r.purpose == "interviewer_turn"][-1]
+    assert "Earlier in this interview:" in turn.user
+    assert "On processes, the candidate said: A process is a running program" in turn.user
+    assert "Memory is split" not in turn.user.split("</context>")[0]  # The current answer is not "earlier".
+
+
+def test_the_first_reply_has_nothing_earlier_to_remember(db, user, llm):
+    session, q1 = start(db, user, llm, adaptive=False)
+    answer(db, user, session, q1, STRONG, llm)
+
+    turn = [r for r in llm.requests if r.purpose == "interviewer_turn"][-1]
+    assert "Earlier in this interview" not in turn.user
+
+
+def test_memory_keeps_the_last_three_questions_and_thirty_words_each(db, user, llm):
+    long_answer = " ".join(f"word{i}" for i in range(50))
+    session, question = start(db, user, llm, adaptive=False)
+    for _ in range(4):
+        question = answer(db, user, session, question, long_answer, llm)
+    answer(db, user, session, question, STRONG, llm)
+
+    context = [r for r in llm.requests if r.purpose == "interviewer_turn"][-1].user.split("</context>")[0]
+    assert context.count("the candidate said:") == 3
+    assert "word29…" in context and "word30" not in context

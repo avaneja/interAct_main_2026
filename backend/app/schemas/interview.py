@@ -128,6 +128,16 @@ class InterviewerTurn(LLMOutput):
     reaction: SpokenText = ""
     follow_up: SpokenText | None = None
     transition: SpokenText = ""
+    # How good the answer so far is, for pacing the difficulty only: never shown, never a score.
+    assessment: Literal["strong", "partial", "weak"] | None = None
+
+    @field_validator("assessment", mode="before")
+    @classmethod
+    def known_assessment(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip().lower()
+            return value if value in ("strong", "partial", "weak") else None
+        return None
 
     @model_validator(mode="after")
     def blank_means_none(self) -> Self:

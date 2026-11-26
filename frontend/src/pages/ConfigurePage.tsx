@@ -153,8 +153,9 @@ function ConfigureForm({ session }: { session: SessionView }) {
                 onChange={(e) => setConfig((c) => ({ ...c, adaptive: e.target.checked }))}
               />
               <span className="text-sm text-ink-dim">
-                The interviewer follows up when an answer is thin or incomplete (up to two per question), and comes back to
-                areas you answered weakly. Turn it off to get the planned questions in order, with no follow-ups.
+                The interviewer follows up when an answer is thin or incomplete (up to two per question), comes back to
+                areas you answered weakly, and makes the next question a level harder after two strong answers or easier
+                after two weak ones. Turn it off to get the planned questions in order, at your level, with no follow-ups.
               </span>
             </label>
           </div>

@@ -26,6 +26,7 @@ Rules enforced here (README 2.2):
   questions and quotes they showed, but no longer link to the document.
 """
 
+import logging
 import re
 import uuid
 from dataclasses import dataclass
@@ -35,6 +36,7 @@ from pathlib import PurePath
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.core import embeddings
 from app.core.llm import LLMClient
 from app.core.storage import FileStorage
 from app.models import Document, DocumentChunk, DocumentTopic, InterviewSession, User
@@ -47,6 +49,8 @@ from app.services.pages import page_segments
 from app.services.extraction import ExtractionError, extract
 from app.services.retrieval import bm25, strong_matches
 from app.services.interview import Conflict, InvalidInput, LLMUnavailable, NotFound, _ask_llm
+
+logger = logging.getLogger(__name__)
 
 ALLOWED = {".pdf": "PDF", ".txt": "TXT"}
 # Up to this many tokens, the topic map reads the whole text; above it, each chunk's opening.
@@ -216,6 +220,7 @@ def process(db: Session, document: Document, storage: FileStorage, llm: LLMClien
     except ExtractionError as error:
         return _fail(db, document, str(error))
     chunks = save_chunks(db, document, chunk_pages(pages))
+    search = embed_chunks(db, chunks)
     try:
         topic_map = map_topics(db, llm, document, chunks)
     except LLMUnavailable:
@@ -228,9 +233,29 @@ def process(db: Session, document: Document, storage: FileStorage, llm: LLMClien
         "chunks": len(chunks),
         "characters": sum(len(page.text) for page in pages),
         "mapped_from": "openings" if sum(estimate_tokens(c.text) for c in chunks) > FULL_TEXT_TOKENS else "full text",
+        # "hybrid" = meaning + keywords (chunks embedded); "keywords" = BM25 only.
+        "search": search,
     }
     db.commit()
     return document
+
+
+def embed_chunks(db: Session, chunks: list[DocumentChunk]) -> str:
+    """Store a vector for every chunk, for hybrid search. Returns "hybrid", or "keywords" when
+    embeddings are off or fail: a document never fails because of them."""
+    embedder = embeddings.get_embedder()
+    if embedder is None or not chunks:
+        return "keywords"
+    try:
+        vectors = embedder.embed([chunk.text for chunk in chunks])
+    except embeddings.EmbeddingError:
+        logger.warning("Embedding the chunks failed; this document is searched by keywords only.", exc_info=True)
+        return "keywords"
+    for chunk, vector in zip(chunks, vectors):
+        chunk.embedding = vector
+        chunk.embedding_model = embedder.model
+    db.commit()
+    return "hybrid"
 
 
 def topics_of(db: Session, document: Document) -> list[tuple[DocumentTopic, list[DocumentChunk]]]:
