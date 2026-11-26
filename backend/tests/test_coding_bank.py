@@ -26,7 +26,7 @@ def test_ids_are_unique():
 def test_the_bank_matches_its_checked_sources():
     """The JSON is exactly what the build tool makes from the reference solutions (examples checked
     against hand-worked answers; a few random cases cross-checked against the slow solutions)."""
-    built = build_bank(cases=10)
+    built = build_bank(cases=0)  # The build tool itself runs the random cross-checks in full.
     on_disk = {path.stem: path.read_text() for path in BANK.glob("*.json")}
     assert set(on_disk) == set(built), "Run: python -m tools.coding_bank.build"
     for topic, problems in built.items():
