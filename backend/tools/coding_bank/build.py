@@ -13,6 +13,7 @@ import importlib
 import json
 import pkgutil
 import random
+import signal
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -25,6 +26,7 @@ from tools.coding_bank.spec import COMPARES, KINDS, LEVELS, TYPES, Spec
 
 BANK = Path(__file__).resolve().parents[2] / "app" / "coding" / "bank"
 MAX_PROBLEM_BYTES = 400_000
+SECONDS_PER_PROBLEM = 120  # A slow solution on too big an input is reported, not waited for.
 
 
 class BankError(Exception):
@@ -133,8 +135,18 @@ def build_bank(cases: int = 200) -> dict[str, list[dict[str, Any]]]:
     if duplicates:
         raise BankError(f"duplicate ids: {sorted(duplicates)}")
     by_topic: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for spec in specs:
-        by_topic[spec.topic].append(build(spec, cases))
+    def too_slow(signum, frame):
+        raise BankError(f"{current}: took over {SECONDS_PER_PROBLEM} s (a slow solution on too big an input?)")
+
+    previous = signal.signal(signal.SIGALRM, too_slow)
+    try:
+        for spec in specs:
+            current = spec.id
+            signal.alarm(SECONDS_PER_PROBLEM)
+            by_topic[spec.topic].append(build(spec, cases))
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
     for problems in by_topic.values():
         problems.sort(key=lambda p: (LEVELS.index(p["difficulty"]), p["id"]))
     return dict(sorted(by_topic.items()))
