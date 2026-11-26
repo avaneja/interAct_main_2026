@@ -42,6 +42,8 @@ class Spec:
     compare: str = "exact"
     # Design problems: each method's name (snake_case) and parameters.
     methods: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    # False when the slow solution is too slow for the hidden tests (it still checks the random inputs).
+    brute_tests: bool = True
 
 
 def ex(args: list[Any], want: Any, why: str | None = None) -> tuple[list[Any], Any, str | None]:

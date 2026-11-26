@@ -18,7 +18,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from app.coding.structures import from_result, normalise, to_arg
+from app.coding.problems import canonical
+from app.coding.structures import from_result, to_arg
 from tools.coding_bank import topics
 from tools.coding_bank.spec import COMPARES, KINDS, LEVELS, TYPES, Spec
 
@@ -53,8 +54,8 @@ def run(spec: Spec, solution: Any, args: list[Any]) -> Any:
 
 
 def same(spec: Spec, a: Any, b: Any) -> bool:
-    key = lambda v: json.dumps(normalise(v, spec.compare), sort_keys=True)  # noqa: E731
-    return key(a) == key(b)
+    """Compared exactly as the judge compares a candidate's answer (2.0 equals 2; order as allowed)."""
+    return canonical(a, spec.compare) == canonical(b, spec.compare)
 
 
 def check_shape(spec: Spec) -> None:
@@ -71,10 +72,28 @@ def check_shape(spec: Spec) -> None:
         fail("a design problem needs its methods")
     if not spec.examples or len(spec.tests) < 4:
         fail("needs at least one example and four hidden tests")
+    model = [_shape(arg) for arg in spec.examples[0][0]]
     for args in [e[0] for e in spec.examples] + list(spec.tests):
         expected = 2 if spec.kind == "design" else len(spec.params)
         if not isinstance(args, list) or len(args) != expected:
             fail(f"a test must hold {expected} arguments: {str(args)[:80]}")
+        if not all(_compatible(_shape(arg), m) for arg, m in zip(args, model)):
+            fail(f"an argument has a different type from the first example's (wrapped once too often?): {str(args)[:80]}")
+
+
+def _shape(value: Any) -> Any:
+    """A value's type, and for a list its first item's: catches an argument wrapped once too often."""
+    if isinstance(value, list):
+        return ("list", _shape(value[0]) if value else None)
+    return None if value is None else "number" if isinstance(value, int | float) and not isinstance(value, bool) else type(value).__name__
+
+
+def _compatible(a: Any, b: Any) -> bool:
+    if a is None or b is None:
+        return True
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        return _compatible(a[1], b[1])
+    return a == b
 
 
 def build(spec: Spec, cases: int) -> dict[str, Any]:
@@ -88,7 +107,7 @@ def build(spec: Spec, cases: int) -> dict[str, Any]:
     tests = [{"args": args, "expected": run(spec, spec.solve, args)} for args in spec.tests]
     if spec.brute is not None:
         rng = random.Random(spec.id)
-        inputs = [t["args"] for t in tests if len(json.dumps(t["args"])) < 2_000]
+        inputs = [t["args"] for t in tests if spec.brute_tests and len(json.dumps(t["args"])) < 2_000]
         inputs += [spec.gen(rng) for _ in range(cases)] if spec.gen else []
         for args in inputs:
             fast, slow = run(spec, spec.solve, args), run(spec, spec.brute, args)
