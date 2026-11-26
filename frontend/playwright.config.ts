@@ -34,7 +34,7 @@ export default defineConfig({
         'cd ../backend',
         `rm -rf "${DATABASE_FILE}" "${UPLOAD_DIR}"`,
         `DATABASE_URL="${DATABASE}" .venv/bin/alembic upgrade head`,
-        `DATABASE_URL="${DATABASE}" UPLOAD_DIR="${UPLOAD_DIR}" LLM_PROVIDER=fake APP_ENV=development DEV_LOGIN=true .venv/bin/uvicorn app.main:app --port ${BACKEND_PORT}`,
+        `DATABASE_URL="${DATABASE}" UPLOAD_DIR="${UPLOAD_DIR}" LLM_PROVIDER=fake APP_ENV=development DEV_LOGIN=true .venv/bin/uvicorn app.server.main:app --port ${BACKEND_PORT}`,
       ].join(' && '),
       url: `http://127.0.0.1:${BACKEND_PORT}/api/v1/health`,
       reuseExistingServer: false,

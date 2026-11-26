@@ -1,8 +1,10 @@
+import type React from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { ApiError, api } from '../api/client'
 import type { DeliverySummary, QuestionReport, ReportSummary } from '../api/types'
 import { Alert, Badge, Button, Card, PageTitle } from '../components/ui'
 import { difficultyLabel, styleLabel } from '../lib/labels'
+import { ctaClass, ghostClass } from '../lib/styles'
 import { useLoad } from '../lib/useLoad'
 
 function formatDuration(seconds: number): string {
@@ -12,10 +14,51 @@ function formatDuration(seconds: number): string {
 
 function Bar({ percent }: { percent: number | null }) {
   const value = percent ?? 0
-  const tone = value >= 70 ? 'bg-emerald-500' : value >= 40 ? 'bg-amber-500' : 'bg-red-500'
+  const tone =
+    value >= 70
+      ? 'from-ok/60 to-ok shadow-[0_0_10px_#3dffb0]'
+      : value >= 40
+        ? 'from-warn/60 to-warn shadow-[0_0_10px_#ffbe55]'
+        : 'from-err/60 to-err shadow-[0_0_10px_#ff5470]'
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-      <div className={`h-full ${tone}`} style={{ width: `${value}%` }} />
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+      <div
+        className={`h-full rounded-full bg-gradient-to-r transition-[width] duration-[1600ms] ease-[cubic-bezier(0.16,1,0.3,1)] starting:!w-0 ${tone}`}
+        style={{ width: `${value}%` }}
+      />
+    </div>
+  )
+}
+
+/** The overall score as a glowing ring that fills on arrival. */
+function ScoreRing({ percent, children }: { percent: number; children: React.ReactNode }) {
+  const r = 70
+  const c = 2 * Math.PI * r
+  return (
+    <div className="relative flex h-48 w-48 shrink-0 items-center justify-center">
+      <svg aria-hidden viewBox="0 0 180 180" className="absolute inset-0 -rotate-90">
+        <defs>
+          <linearGradient id="score-ring" x1="0" y1="0" x2="1" y2="1">
+            <stop stopColor="#2de2ff" />
+            <stop offset="0.6" stopColor="#8c5cff" />
+            <stop offset="1" stopColor="#ff4fd8" />
+          </linearGradient>
+        </defs>
+        <circle cx="90" cy="90" r="84" fill="none" stroke="rgb(148 178 255 / 0.12)" strokeDasharray="2 6" />
+        <circle cx="90" cy="90" r={r} fill="none" stroke="rgb(148 178 255 / 0.08)" strokeWidth="10" />
+        <circle
+          cx="90"
+          cy="90"
+          r={r}
+          fill="none"
+          stroke="url(#score-ring)"
+          strokeWidth="10"
+          strokeLinecap="round"
+          strokeDasharray={`${(c * percent) / 100} ${c}`}
+          className="drop-shadow-[0_0_10px_rgba(45,226,255,0.7)] transition-[stroke-dasharray] duration-[1800ms] ease-[cubic-bezier(0.16,1,0.3,1)] starting:[stroke-dasharray:0_1000]"
+        />
+      </svg>
+      <div className="relative text-center">{children}</div>
     </div>
   )
 }
@@ -24,7 +67,7 @@ export default function ReportPage() {
   const { id = '' } = useParams()
   const loaded = useLoad((signal) => api.report(id, signal), id)
 
-  if (loaded.loading) return <p className="text-slate-500">Loading your report…</p>
+  if (loaded.loading) return <p className="text-ink-dim">Loading your report…</p>
   if (loaded.error instanceof ApiError && loaded.error.status === 409) {
     return <Navigate to={`/sessions/${id}/interview`} replace />
   }
@@ -43,20 +86,23 @@ function Report({ summary }: { summary: ReportSummary }) {
   return (
     <section className="space-y-6">
       <PageTitle
+        kicker="analysis · debrief"
         title={summary.topic ? `Your report: ${summary.topic}` : 'Your report'}
         subtitle={`${summary.answered_questions} of ${summary.planned_questions ?? summary.answered_questions} questions answered in ${formatDuration(summary.duration_seconds)}.`}
       />
 
-      <Card className="flex flex-wrap items-center gap-6">
-        <div>
-          <p className="text-5xl font-bold text-slate-900">{summary.percent ?? 0}%</p>
-          <p className="text-sm text-slate-500">
+      <Card className="flex flex-wrap items-center gap-8">
+        <ScoreRing percent={summary.percent ?? 0}>
+          <p className="font-display text-5xl font-semibold tabular-nums text-ink">{summary.percent ?? 0}%</p>
+          <p aria-hidden className="hud-label mt-1 text-ink-faint">overall</p>
+        </ScoreRing>
+        <div className="min-w-48 flex-1 space-y-3">
+          <p className="hud-label">rubric result</p>
+          <p className="font-display text-2xl font-semibold text-ink">
             {summary.score} of {summary.max_score} rubric points
           </p>
-        </div>
-        <div className="min-w-48 flex-1">
           <Bar percent={summary.percent} />
-          <p className="mt-2 text-xs text-slate-400">{summary.label}. This is a practice estimate, not a hiring decision.</p>
+          <p className="text-xs text-ink-faint">{summary.label}. This is a practice estimate, not a hiring decision.</p>
         </div>
       </Card>
 
@@ -72,8 +118,8 @@ function Report({ summary }: { summary: ReportSummary }) {
 
       {summary.grounding && (
         <Card>
-          <h2 className="font-semibold text-slate-900">Grounded in your document</h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <h2 className="font-display text-lg font-semibold text-ink">Grounded in your document</h2>
+          <p className="mt-1 text-sm text-ink-dim">
             {summary.grounding.verified} of {summary.grounding.questions} questions were checked against your document: each
             one's quote was found on the page it cites ({summary.grounding.pass_rate ?? 0}%).
           </p>
@@ -82,13 +128,13 @@ function Report({ summary }: { summary: ReportSummary }) {
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
-          <h2 className="font-semibold text-slate-900">By competency</h2>
+          <h2 className="font-display text-lg font-semibold text-ink">By competency</h2>
           <ul className="mt-3 space-y-3">
             {competencies.map(([name, totals]) => (
               <li key={name}>
                 <div className="flex justify-between text-sm">
-                  <span className="text-slate-700">{name}</span>
-                  <span className="text-slate-500">
+                  <span className="text-ink-soft">{name}</span>
+                  <span className="text-ink-dim">
                     {totals.percent ?? 0}% · {totals.questions} question{totals.questions === 1 ? '' : 's'}
                   </span>
                 </div>
@@ -97,23 +143,23 @@ function Report({ summary }: { summary: ReportSummary }) {
                 </div>
               </li>
             ))}
-            {competencies.length === 0 && <li className="text-sm text-slate-500">No answers were scored.</li>}
+            {competencies.length === 0 && <li className="text-sm text-ink-dim">No answers were scored.</li>}
           </ul>
         </Card>
 
         <Card className="space-y-4">
           <div>
-            <h2 className="font-semibold text-slate-900">Coverage</h2>
-            <p className="mt-1 text-sm text-slate-600">
+            <h2 className="font-display text-lg font-semibold text-ink">Coverage</h2>
+            <p className="mt-1 text-sm text-ink-dim">
               {summary.coverage.covered.length} of {summary.coverage.planned.length} planned areas assessed
               {summary.coverage.percent !== null ? ` (${summary.coverage.percent}%)` : ''}.
             </p>
             {summary.coverage.not_covered.length > 0 && (
-              <p className="mt-1 text-sm text-slate-500">Not assessed: {summary.coverage.not_covered.join(', ')}.</p>
+              <p className="mt-1 text-sm text-ink-dim">Not assessed: {summary.coverage.not_covered.join(', ')}.</p>
             )}
           </div>
           <div>
-            <h2 className="font-semibold text-slate-900">Areas to revise</h2>
+            <h2 className="font-display text-lg font-semibold text-ink">Areas to revise</h2>
             {summary.areas_to_revise.length ? (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {summary.areas_to_revise.map((area) => (
@@ -121,13 +167,13 @@ function Report({ summary }: { summary: ReportSummary }) {
                 ))}
               </div>
             ) : (
-              <p className="mt-1 text-sm text-slate-500">Nothing stood out as weak.</p>
+              <p className="mt-1 text-sm text-ink-dim">Nothing stood out as weak.</p>
             )}
           </div>
           {summary.missing_concepts.length > 0 && (
             <div>
-              <h2 className="font-semibold text-slate-900">Concepts you missed</h2>
-              <p className="mt-1 text-sm text-slate-600">{summary.missing_concepts.join(', ')}</p>
+              <h2 className="font-display text-lg font-semibold text-ink">Concepts you missed</h2>
+              <p className="mt-1 text-sm text-ink-dim">{summary.missing_concepts.join(', ')}</p>
             </div>
           )}
         </Card>
@@ -136,17 +182,17 @@ function Report({ summary }: { summary: ReportSummary }) {
       {summary.delivery && <DeliverySection delivery={summary.delivery} />}
 
       <div className="space-y-3">
-        <h2 className="text-lg font-semibold text-slate-900">Question by question</h2>
+        <h2 className="font-display text-2xl font-semibold text-ink">Question by question</h2>
         {summary.questions.map((question) => (
           <QuestionDetails key={question.sequence} question={question} />
         ))}
       </div>
 
       <div className="flex gap-3">
-        <Link to="/new" className="bg-brand rounded-full px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-fuchsia-300/50 hover:brightness-110">
+        <Link to="/new" className={ctaClass}>
           Start another interview
         </Link>
-        <Link to="/history" className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-violet-50">
+        <Link to="/history" className={ghostClass}>
           Your interviews
         </Link>
       </div>
@@ -157,33 +203,38 @@ function Report({ summary }: { summary: ReportSummary }) {
 function QuestionDetails({ question }: { question: QuestionReport }) {
   const evaluation = question.evaluation
   return (
-    <details className="group rounded-xl border border-slate-200 bg-white/70 open:bg-white">
-      <summary className="flex cursor-pointer list-none items-start justify-between gap-4 p-4">
+    <details className="group surface overflow-hidden transition-shadow duration-500 open:shadow-[0_0_50px_-20px_rgba(45,226,255,0.6)]">
+      <summary className="flex cursor-pointer list-none items-start justify-between gap-4 p-5 transition-colors hover:bg-white/[0.02]">
         <div>
-          <p className="text-xs text-slate-500">
+          <p className="font-mono text-[0.7rem] tracking-wide text-ink-dim">
             Question {question.sequence} · {styleLabel(question.type)} · {question.competency} · {difficultyLabel(question.difficulty)}
           </p>
-          <p className="mt-1 text-slate-800">{question.prompt}</p>
+          <p className="mt-1 text-ink">{question.prompt}</p>
         </div>
-        <span className="shrink-0 text-sm font-semibold text-slate-700">
-          {evaluation ? `${evaluation.score}/${evaluation.max_score}` : 'Not answered'}
+        <span className="flex shrink-0 items-center gap-3">
+          <span className="rounded-md border border-neon/30 bg-neon/[0.08] px-2 py-0.5 font-mono text-sm font-semibold text-neon">
+            {evaluation ? `${evaluation.score}/${evaluation.max_score}` : 'Not answered'}
+          </span>
+          <span aria-hidden className="text-ink-faint transition-transform duration-300 group-open:rotate-45">
+            ＋
+          </span>
         </span>
       </summary>
-      <div className="space-y-4 border-t border-slate-200 p-4 text-sm">
+      <div className="space-y-4 border-t border-line p-5 text-sm">
         {question.grounding && <SourceNote grounding={question.grounding} />}
         <div>
-          <h3 className="font-semibold text-slate-700">Your answer</h3>
-          <p className="mt-1 whitespace-pre-wrap text-slate-600">{question.answer ?? 'You did not answer this question.'}</p>
+          <h3 className="font-semibold text-ink-soft">Your answer</h3>
+          <p className="mt-1 whitespace-pre-wrap text-ink-dim">{question.answer ?? 'You did not answer this question.'}</p>
         </div>
         {question.follow_ups.length > 0 && (
-          <div className="space-y-3 border-l-2 border-slate-200 pl-3">
+          <div className="space-y-3 border-l-2 border-line pl-3">
             {question.follow_ups.map((followUp, index) => (
               <div key={index}>
-                <h3 className="font-semibold text-slate-700">Follow-up: {followUp.prompt}</h3>
-                <p className="mt-1 whitespace-pre-wrap text-slate-600">{followUp.answer ?? 'Not answered.'}</p>
+                <h3 className="font-semibold text-ink-soft">Follow-up: {followUp.prompt}</h3>
+                <p className="mt-1 whitespace-pre-wrap text-ink-dim">{followUp.answer ?? 'Not answered.'}</p>
               </div>
             ))}
-            <p className="text-xs text-slate-400">Your replies to follow-ups are scored together with your answer.</p>
+            <p className="text-xs text-ink-faint">Your replies to follow-ups are scored together with your answer.</p>
           </div>
         )}
         {evaluation?.insufficient_evidence && (
@@ -191,19 +242,19 @@ function QuestionDetails({ question }: { question: QuestionReport }) {
         )}
         {evaluation && (
           <div>
-            <h3 className="font-semibold text-slate-700">Scores</h3>
+            <h3 className="font-semibold text-ink-soft">Scores</h3>
             <ul className="mt-2 space-y-2">
               {evaluation.criteria.map((criterion) => (
-                <li key={criterion.name} className="rounded-lg bg-slate-50 p-3">
+                <li key={criterion.name} className="rounded-lg border border-line bg-white/[0.03] p-3">
                   <div className="flex justify-between">
-                    <span className="font-medium capitalize text-slate-800">{criterion.name}</span>
-                    <span className="text-slate-600">
+                    <span className="font-medium capitalize text-ink">{criterion.name}</span>
+                    <span className="text-ink-dim">
                       {criterion.score}/{criterion.max_score}
                     </span>
                   </div>
-                  <p className="mt-1 text-slate-500">{criterion.reason}</p>
+                  <p className="mt-1 text-ink-dim">{criterion.reason}</p>
                   {criterion.evidence_quote && (
-                    <blockquote className="mt-2 border-l-2 border-violet-500 pl-3 italic text-slate-600">
+                    <blockquote className="mt-2 border-l-2 border-neon pl-3 italic text-ink-dim">
                       “{criterion.evidence_quote}”
                     </blockquote>
                   )}
@@ -215,8 +266,8 @@ function QuestionDetails({ question }: { question: QuestionReport }) {
         {question.document_points && <DocumentPoints points={question.document_points} />}
         {question.better_answer_outline.length > 0 && (
           <div>
-            <h3 className="font-semibold text-slate-700">A stronger answer would cover</h3>
-            <ul className="mt-1 list-disc space-y-1 pl-5 text-slate-600">
+            <h3 className="font-semibold text-ink-soft">A stronger answer would cover</h3>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-dim">
               {question.better_answer_outline.map((point) => (
                 <li key={point}>{point}</li>
               ))}
@@ -224,12 +275,12 @@ function QuestionDetails({ question }: { question: QuestionReport }) {
           </div>
         )}
         {evaluation && evaluation.missing_concepts.length > 0 && (
-          <p className="text-slate-500">Missing: {evaluation.missing_concepts.join(', ')}</p>
+          <p className="text-ink-dim">Missing: {evaluation.missing_concepts.join(', ')}</p>
         )}
         {question.answer_key && (
           <div>
-            <h3 className="font-semibold text-slate-700">Key points from the source</h3>
-            <ul className="mt-1 list-disc space-y-1 pl-5 text-slate-600">
+            <h3 className="font-semibold text-ink-soft">Key points from the source</h3>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-dim">
               {question.answer_key.key_points.map((point) => (
                 <li key={point}>{point}</li>
               ))}
@@ -252,15 +303,15 @@ function sourcePages(sources: NonNullable<QuestionReport['grounding']>['sources'
 
 function SourceNote({ grounding }: { grounding: NonNullable<QuestionReport['grounding']> }) {
   return (
-    <div className="rounded-lg bg-slate-50 p-3">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+    <div className="rounded-lg bg-white/[0.03] p-3">
+      <p className="text-xs font-medium uppercase tracking-wide text-ink-dim">
         {grounding.sources.length > 0 ? `From your document, ${sourcePages(grounding.sources)}` : 'From your document'}
       </p>
       {grounding.supporting_quote && (
-        <blockquote className="mt-2 border-l-2 border-emerald-500 pl-3 italic text-slate-600">“{grounding.supporting_quote}”</blockquote>
+        <blockquote className="mt-2 border-l-2 border-ok pl-3 italic text-ink-dim">“{grounding.supporting_quote}”</blockquote>
       )}
       {grounding.status === 'FLAGGED' && (
-        <p className="mt-2 text-amber-800">Not verified: {grounding.note ?? 'the source could not be checked'}. Check it against your notes.</p>
+        <p className="mt-2 text-warn">Not verified: {grounding.note ?? 'the source could not be checked'}. Check it against your notes.</p>
       )}
     </div>
   )
@@ -271,8 +322,8 @@ function DocumentPoints({ points }: { points: NonNullable<QuestionReport['docume
   const list = (items: typeof points.supported) => (
     <ul className="mt-1 space-y-1.5">
       {items.map((item) => (
-        <li key={item.quote} className="text-slate-600">
-          {item.point} <span className="italic text-slate-400">(you said “{item.quote}”)</span>
+        <li key={item.quote} className="text-ink-dim">
+          {item.point} <span className="italic text-ink-faint">(you said “{item.quote}”)</span>
         </li>
       ))}
     </ul>
@@ -280,13 +331,13 @@ function DocumentPoints({ points }: { points: NonNullable<QuestionReport['docume
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <div>
-        <h3 className="font-semibold text-emerald-700">Supported by your document</h3>
-        {points.supported.length ? list(points.supported) : <p className="mt-1 text-slate-400">Nothing from the document.</p>}
+        <h3 className="font-semibold text-ok">Supported by your document</h3>
+        {points.supported.length ? list(points.supported) : <p className="mt-1 text-ink-faint">Nothing from the document.</p>}
       </div>
       <div>
-        <h3 className="font-semibold text-sky-700">Beyond your document</h3>
-        <p className="text-xs text-slate-400">Outside knowledge: not wrong for that reason, but not in your notes.</p>
-        {points.outside.length ? list(points.outside) : <p className="mt-1 text-slate-400">Nothing beyond it.</p>}
+        <h3 className="font-semibold text-neon">Beyond your document</h3>
+        <p className="text-xs text-ink-faint">Outside knowledge: not wrong for that reason, but not in your notes.</p>
+        {points.outside.length ? list(points.outside) : <p className="mt-1 text-ink-faint">Nothing beyond it.</p>}
       </div>
     </div>
   )
@@ -295,9 +346,9 @@ function DocumentPoints({ points }: { points: NonNullable<QuestionReport['docume
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div>
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="mt-0.5 text-lg font-semibold text-slate-900">{value}</dd>
-      {hint && <dd className="text-xs text-slate-400">{hint}</dd>}
+      <dt className="font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-dim">{label}</dt>
+      <dd className="mt-0.5 font-display text-2xl font-semibold tabular-nums text-ink">{value}</dd>
+      {hint && <dd className="text-xs text-ink-faint">{hint}</dd>}
     </div>
   )
 }
@@ -308,8 +359,8 @@ function DeliverySection({ delivery }: { delivery: DeliverySummary }) {
   const seconds = delivery.speaking_seconds % 60
   return (
     <Card>
-      <h2 className="font-semibold text-slate-900">Delivery and focus</h2>
-      <p className="mt-1 text-sm text-slate-500">{delivery.note}</p>
+      <h2 className="font-display text-lg font-semibold text-ink">Delivery and focus</h2>
+      <p className="mt-1 text-sm text-ink-dim">{delivery.note}</p>
       <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Stat label="Answering time" value={`${minutes}:${String(seconds).padStart(2, '0')}`} hint={`${delivery.answers_measured} answers`} />
         <Stat

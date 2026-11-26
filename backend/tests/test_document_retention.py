@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.storage import FileStorage, get_storage
-from app.main import app
+from app.server.main import app
 from app.models import Document, DocumentChunk, DocumentTopic, Job, LLMCall
 from app.models.base import utcnow
 from app.services import documents

@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.core.llm import LLMError
 from app.core.storage import FileStorage, get_storage
-from app.main import app
+from app.server.main import app
 from app.models import Document, Job
 from app.models.enums import DocumentStatus, JobStatus
 from app.services import jobs

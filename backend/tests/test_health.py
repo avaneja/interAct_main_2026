@@ -2,7 +2,7 @@ import sys
 
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.server.main import app
 
 
 def test_runs_on_python_313():

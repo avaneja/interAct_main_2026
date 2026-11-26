@@ -5,6 +5,7 @@ import type { DocumentSummary, DocumentView, SessionView } from '../api/types'
 import { Alert, Badge, Button, Card, PageTitle, Spinner } from '../components/ui'
 import { pathForSession } from '../lib/sessionRoutes'
 import { fileProblem, MAX_UPLOAD_MB, pagesLabel, POLL_MS, titleOf } from '../lib/documents'
+import { quietLinkClass } from '../lib/styles'
 import { useLoad } from '../lib/useLoad'
 
 const message = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Try again.')
@@ -22,7 +23,7 @@ export default function DocumentPage() {
 
 function ExistingSession({ id }: { id: string }) {
   const loaded = useLoad((signal) => api.getSession(id, signal), id)
-  if (loaded.loading) return <p className="text-slate-500">Loading…</p>
+  if (loaded.loading) return <p className="text-ink-dim">Loading…</p>
   if (loaded.error || !loaded.data) {
     return (
       <Alert title="Could not load this interview" action={<Button variant="secondary" onClick={loaded.reload}>Try again</Button>}>
@@ -42,6 +43,7 @@ function DocumentFlow({ session }: { session: SessionView | null }) {
   return (
     <section className="mx-auto max-w-2xl space-y-5">
       <PageTitle
+        kicker="ingest · source document"
         title="Practise from your notes"
         subtitle="Upload lecture notes or a chapter. The interviewer asks about what they say and cites the pages."
       />
@@ -52,7 +54,7 @@ function DocumentFlow({ session }: { session: SessionView | null }) {
           <UploadCard onUploaded={(document) => setDocumentId(document.id)} />
           <YourDocuments onPick={(document) => setDocumentId(document.id)} />
           <p className="text-sm">
-            <Link to="/new" className="text-slate-600 hover:text-slate-900">
+            <Link to="/new" className={quietLinkClass}>
               Describe a topic instead
             </Link>
           </p>
@@ -99,7 +101,7 @@ function UploadCard({ onUploaded }: { onUploaded: (document: DocumentView) => vo
     <Card>
       <form className="space-y-4" onSubmit={submit} noValidate>
         <div className="space-y-1.5">
-          <label htmlFor="document" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="document" className="block text-sm font-medium text-ink-soft">
             Your notes
           </label>
           <input
@@ -107,9 +109,9 @@ function UploadCard({ onUploaded }: { onUploaded: (document: DocumentView) => vo
             type="file"
             accept=".pdf,.txt,application/pdf,text/plain"
             onChange={choose}
-            className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-100 file:px-3 file:py-2 file:text-violet-700 hover:file:bg-violet-200"
+            className="block w-full cursor-pointer rounded-xl border border-dashed border-neon/35 bg-neon/[0.03] p-6 text-sm text-ink-dim transition-colors hover:border-neon/70 hover:bg-neon/[0.06] file:mr-4 file:cursor-pointer file:rounded-lg file:border file:border-neon/50 file:bg-neon/15 file:px-4 file:py-2 file:font-semibold file:text-neon hover:file:bg-neon/25"
           />
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-ink-dim">
             A text-based PDF (you can select its text) or a TXT file, up to {MAX_UPLOAD_MB} MB. Scanned documents can't be read
             yet. Uploads are deleted automatically after 30 days.
           </p>
@@ -147,14 +149,14 @@ function YourDocuments({ onPick }: { onPick: (document: DocumentView) => void })
 
   return (
     <Card className="space-y-3">
-      <h2 className="font-semibold text-slate-900">Your uploads</h2>
+      <h2 className="font-display text-lg font-semibold text-ink">Your uploads</h2>
       {error && <Alert title="Could not delete">{error}</Alert>}
-      <ul className="divide-y divide-slate-100" aria-label="Your uploads">
+      <ul className="divide-y divide-line" aria-label="Your uploads">
         {documents.map((document) => (
           <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
             <div>
-              <p className="text-sm text-slate-800">{document.filename}</p>
-              <p className="text-xs text-slate-400">
+              <p className="text-sm text-ink">{document.filename}</p>
+              <p className="text-xs text-ink-faint">
                 {document.status === 'READY' ? 'Ready' : document.status === 'FAILED' ? 'Could not be read' : 'Being read'} · deleted
                 on {new Date(document.expires_at).toLocaleDateString()}
               </p>
@@ -227,10 +229,13 @@ function Reading({ documentId, session, onStartOver }: { documentId: string; ses
   if (!summary || status === 'UPLOADED' || status === 'PROCESSING') {
     return (
       <Card className="flex items-center gap-3" >
-        <Spinner />
+        <span className="relative flex h-10 w-10 shrink-0 items-center justify-center text-neon">
+          <span aria-hidden className="absolute inset-0 rounded-full border border-dashed border-neon/50 animate-spin-slow [animation-duration:4s]" />
+          <Spinner />
+        </span>
         <div role="status">
-          <p className="text-slate-800">Reading {summary?.document.filename ?? 'your document'}…</p>
-          <p className="text-sm text-slate-500">Finding its topics. This can take up to a minute with a local model.</p>
+          <p className="text-ink">Reading {summary?.document.filename ?? 'your document'}…</p>
+          <p className="text-sm text-ink-dim">Finding its topics. This can take up to a minute with a local model.</p>
         </div>
       </Card>
     )
@@ -306,27 +311,30 @@ function TopicReview({ summary, session, onStartOver }: { summary: DocumentSumma
     <Card className="space-y-5">
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg font-semibold text-slate-900">{document.filename}</h2>
+          <h2 className="font-display text-xl font-semibold text-ink">{document.filename}</h2>
           {document.summary?.pages ? <Badge>{document.summary.pages} pages</Badge> : null}
         </div>
-        {document.summary?.summary && <p className="mt-2 text-sm text-slate-600">{document.summary.summary}</p>}
+        {document.summary?.summary && <p className="mt-2 text-sm text-ink-dim">{document.summary.summary}</p>}
       </div>
       <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm font-medium text-slate-700">Topics to be interviewed on</legend>
+        <legend className="mb-2 text-sm font-medium text-ink-soft">Topics to be interviewed on</legend>
         {topics.map((topic) => (
-          <label key={topic.id} className="flex cursor-pointer gap-3 rounded-lg border border-slate-200 p-3 hover:border-violet-300">
-            <input type="checkbox" className="mt-1" checked={chosen.has(topic.id)} onChange={() => toggle(topic.id)} />
+          <label
+            key={topic.id}
+            className="flex cursor-pointer gap-3 rounded-xl border border-line bg-white/[0.02] p-3.5 transition-all duration-300 hover:border-neon/50 has-[:checked]:border-neon/60 has-[:checked]:bg-neon/[0.06] has-[:checked]:shadow-[0_0_24px_-10px_rgba(45,226,255,0.6)]"
+          >
+            <input type="checkbox" className="mt-1 accent-[#2de2ff]" checked={chosen.has(topic.id)} onChange={() => toggle(topic.id)} />
             <span>
-              <span className="block text-sm font-medium text-slate-800">{topic.name}</span>
-              {topic.summary && <span className="block text-sm text-slate-500">{topic.summary}</span>}
-              {topic.pages.length > 0 && <span className="block text-xs text-slate-400">{pagesLabel(topic.pages)}</span>}
+              <span className="block text-sm font-medium text-ink">{topic.name}</span>
+              {topic.summary && <span className="block text-sm text-ink-dim">{topic.summary}</span>}
+              {topic.pages.length > 0 && <span className="block text-xs text-ink-faint">{pagesLabel(topic.pages)}</span>}
             </span>
           </label>
         ))}
       </fieldset>
       {error && <Alert title="Could not continue">{error}</Alert>}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button type="button" onClick={onStartOver} className="text-sm text-slate-600 hover:text-slate-900">
+        <button type="button" onClick={onStartOver} className={quietLinkClass}>
           Use a different file
         </button>
         <Button onClick={() => void confirm()} busy={saving}>

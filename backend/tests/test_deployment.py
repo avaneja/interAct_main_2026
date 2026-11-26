@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.core.frontend import IMMUTABLE, serve_frontend
+from app.server.frontend import IMMUTABLE, serve_frontend
 
 PRODUCTION = {"app_env": "production", "session_secret": "s" * 40,
               "public_url": "https://interact.example", "llm_provider": "openai_compatible"}

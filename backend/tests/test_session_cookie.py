@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.core.config import DEV_SESSION_SECRET, Settings
-from app.core.sessions import SESSION_COOKIE, add_session_cookie
+from app.server.cookies import SESSION_COOKIE, add_session_cookie
 
 
 def make_client(**settings):

@@ -133,19 +133,19 @@ export default function AnswerPanel({
   return (
     <Card className="flex h-full flex-col gap-4">
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-violet-600">{label}</p>
-        <p className="mt-1 text-sm leading-relaxed text-slate-800">{prompt}</p>
+        <p className="font-mono text-xs font-medium uppercase tracking-[0.16em] text-neon">{label}</p>
+        <p className="mt-2 font-display text-lg leading-snug text-ink">{prompt}</p>
       </div>
 
       {phase === 'answering' ? (
         <>
-          <div className="min-h-32 flex-1 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm" aria-live="polite">
+          <div className="min-h-32 flex-1 rounded-xl border border-line bg-void/50 p-3 text-sm leading-relaxed" aria-live="polite">
             {spoken ? (
               <p>
-                <span className="text-slate-800">{heard.confirmed}</span> <span className="text-slate-500">{heard.pending}</span>
+                <span className="text-ink">{heard.confirmed}</span> <span className="text-ink-dim">{heard.pending}</span>
               </p>
             ) : (
-              <p className="text-slate-400">
+              <p className="text-ink-faint">
                 {!canListen
                   ? `Listen to ${interviewerName}. Your microphone turns on when ${interviewerName} finishes.`
                   : !microphoneOn
@@ -155,12 +155,12 @@ export default function AnswerPanel({
             )}
           </div>
           {canListen && !microphoneOn && spoken && (
-            <p className="text-xs text-slate-500">Your microphone is muted. Unmute to keep answering, or press Done.</p>
+            <p className="text-xs text-ink-dim">Your microphone is muted. Unmute to keep answering, or press Done.</p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
-              className="text-sm text-violet-600 hover:text-violet-800"
+              className="text-sm text-neon underline decoration-neon/30 underline-offset-4 hover:text-ink"
               onClick={() => {
                 setTyping(true)
                 review()
@@ -186,7 +186,7 @@ export default function AnswerPanel({
               {describeRecognitionProblem(problem)} You can type or finish your answer here.
             </Alert>
           )}
-          <label htmlFor="answer-review" className="text-sm font-medium text-slate-700">
+          <label htmlFor="answer-review" className="text-sm font-medium text-ink-soft">
             {typing ? 'Your answer' : 'Check your answer'}
           </label>
           <textarea
@@ -201,14 +201,14 @@ export default function AnswerPanel({
             disabled={sending}
             placeholder={typing ? 'Answer as you would in a real interview.' : undefined}
           />
-          <p className="flex justify-between gap-2 text-xs text-slate-400">
+          <p className="flex justify-between gap-2 text-xs text-ink-faint">
             <span>{typing ? 'Your answer is saved in this browser as you type.' : 'Fix any words the browser heard wrong, then send.'}</span>
             <span>
               {draft.length.toLocaleString()} / {MAX_ANSWER.toLocaleString()}
             </span>
           </p>
           {!canListen && !sending && (
-            <p className="text-xs text-slate-500">You can send once {interviewerName} has finished speaking.</p>
+            <p className="text-xs text-ink-dim">You can send once {interviewerName} has finished speaking.</p>
           )}
           {error && <Alert title="Your answer was not sent">{error} Your answer is still here, so you can send it again.</Alert>}
           <div className="flex flex-wrap justify-between gap-2">

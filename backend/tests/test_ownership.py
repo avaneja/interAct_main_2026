@@ -8,9 +8,9 @@ from fastapi.testclient import TestClient
 from starlette.responses import RedirectResponse
 
 from app.core.config import get_settings
-from app.core.oauth import get_sign_in_providers
-from app.core.sessions import SESSION_COOKIE
-from app.main import app
+from app.server.oauth import get_sign_in_providers
+from app.server.cookies import SESSION_COOKIE
+from app.server.main import app
 from app.models.enums import AuthProvider
 from app.services.accounts import Profile
 
