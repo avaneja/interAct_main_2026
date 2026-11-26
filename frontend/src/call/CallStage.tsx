@@ -39,10 +39,10 @@ function ControlButton({
   children: ReactNode
 }) {
   const tone = danger
-    ? 'bg-gradient-to-r from-rose-500 to-red-500 text-white shadow-lg shadow-rose-300/60 hover:from-rose-600 hover:to-red-600'
+    ? 'bg-gradient-to-r from-err to-[#ff2d55] text-white shadow-[0_0_24px_-4px_rgba(255,84,112,0.8)] hover:brightness-110'
     : pressed === false
-      ? 'bg-rose-100 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-200'
-      : 'bg-white text-slate-800 shadow-md shadow-violet-200/50 ring-1 ring-slate-200 hover:bg-violet-50'
+      ? 'border border-err/50 bg-err/15 text-[#ffc2cd] hover:bg-err/25'
+      : 'border border-line-strong bg-white/[0.04] text-ink hover:border-neon/60 hover:bg-neon/10 hover:shadow-[0_0_20px_-6px_rgba(45,226,255,0.7)]'
   return (
     <button
       type="button"
@@ -50,7 +50,7 @@ function ControlButton({
       aria-pressed={pressed}
       title={label}
       onClick={onClick}
-      className={`flex h-11 min-w-11 items-center justify-center rounded-full px-4 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${tone}`}
+      className={`flex h-11 min-w-11 items-center justify-center rounded-full px-4 text-sm font-medium transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-neon ${tone}`}
     >
       {children}
     </button>
@@ -71,7 +71,11 @@ export interface CallControls {
 
 export function ControlBar({ controls, fullScreen, onToggleFullScreen }: { controls: CallControls; fullScreen: boolean; onToggleFullScreen: () => void }) {
   return (
-    <div className="flex flex-wrap items-center justify-center gap-2" role="toolbar" aria-label="Call controls">
+    <div
+      className="mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-line bg-void/60 p-2 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl"
+      role="toolbar"
+      aria-label="Call controls"
+    >
       {controls.onToggleMicrophone && (
         <ControlButton
           label={controls.microphoneOn ? 'Mute microphone' : 'Unmute microphone'}
@@ -141,7 +145,7 @@ export default function CallStage({
   return (
     <div
       ref={stageRef ?? fallbackRef}
-      className="flex flex-col gap-4 data-[full]:h-screen data-[full]:overflow-auto data-[full]:bg-[#fffbf7] data-[full]:p-4"
+      className="flex flex-col gap-4 data-[full]:h-screen data-[full]:overflow-auto data-[full]:bg-void data-[full]:p-4"
       data-full={fullScreen || undefined}
     >
       {inCall && header}
@@ -152,8 +156,10 @@ export default function CallStage({
             <div className="aspect-video sm:aspect-auto sm:h-[min(50vh,28rem)]">{interviewer}</div>
           </div>
           {inCall && captionsOn && caption && caption.text && (
-            <p className="surface mx-auto w-full max-w-3xl px-5 py-3 text-center text-base text-slate-800" aria-live="polite">
-              <span className="mr-2 font-semibold text-violet-600">{caption.who === 'you' ? 'You' : 'Interviewer'}:</span>
+            <p className="surface mx-auto w-full max-w-3xl px-5 py-3 text-center text-base leading-relaxed text-ink" aria-live="polite">
+              <span className={`mr-2 font-mono text-xs uppercase tracking-[0.16em] ${caption.who === 'you' ? 'text-flare' : 'text-neon'}`}>
+                {caption.who === 'you' ? 'You' : 'Interviewer'}:
+              </span>
               {caption.text}
             </p>
           )}

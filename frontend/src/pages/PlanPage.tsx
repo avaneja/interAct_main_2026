@@ -6,13 +6,14 @@ import { Alert, Badge, Button, Card, PageTitle } from '../components/ui'
 import WaitingNotice from '../components/WaitingNotice'
 import { difficultyLabel, styleLabel } from '../lib/labels'
 import { pathForSession } from '../lib/sessionRoutes'
+import { quietLinkClass } from '../lib/styles'
 import { useLoad } from '../lib/useLoad'
 
 export default function PlanPage() {
   const { id = '' } = useParams()
   const loaded = useLoad((signal) => api.getSession(id, signal), id)
 
-  if (loaded.loading) return <p className="text-slate-500">Loading…</p>
+  if (loaded.loading) return <p className="text-ink-dim">Loading…</p>
   if (loaded.error || !loaded.data) {
     return (
       <Alert title="Could not load this interview" action={<Button variant="secondary" onClick={loaded.reload}>Try again</Button>}>
@@ -58,16 +59,17 @@ function PlanReview({ session }: { session: SessionView }) {
   return (
     <section className="mx-auto max-w-3xl space-y-6">
       <PageTitle
+        kicker="review · step 3 of 3"
         title={confirmed ? 'Your plan is confirmed' : 'Review your interview plan'}
         subtitle={confirmed ? 'Start whenever you are ready.' : 'Check everything below. Once you start, the plan is fixed.'}
       />
 
       <Card className="grid gap-4 sm:grid-cols-2">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Topic</h2>
-          <p className="mt-1 text-lg text-slate-900">{context.topic}</p>
-          {context.goal && <p className="text-sm text-slate-600">Goal: {context.goal}</p>}
-          {context.level && <p className="text-sm text-slate-600">Your level: {difficultyLabel(context.level)}</p>}
+          <h2 className="hud-label">Topic</h2>
+          <p className="mt-2 font-display text-2xl font-semibold text-ink">{context.topic}</p>
+          {context.goal && <p className="text-sm text-ink-dim">Goal: {context.goal}</p>}
+          {context.level && <p className="text-sm text-ink-dim">Your level: {difficultyLabel(context.level)}</p>}
           {context.subtopics.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {context.subtopics.map((s) => (
@@ -77,26 +79,26 @@ function PlanReview({ session }: { session: SessionView }) {
           )}
         </div>
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Settings</h2>
-          <dl className="mt-1 space-y-1 text-sm text-slate-700">
+          <h2 className="hud-label">Settings</h2>
+          <dl className="mt-2 space-y-1.5 text-sm text-ink-soft">
             <div>
-              <dt className="inline text-slate-500">Style: </dt>
+              <dt className="inline text-ink-dim">Style: </dt>
               <dd className="inline">{styleLabel(config.question_type)}</dd>
             </div>
             <div>
-              <dt className="inline text-slate-500">Difficulty: </dt>
+              <dt className="inline text-ink-dim">Difficulty: </dt>
               <dd className="inline">{difficultyLabel(config.difficulty)}</dd>
             </div>
             <div>
-              <dt className="inline text-slate-500">Questions: </dt>
+              <dt className="inline text-ink-dim">Questions: </dt>
               <dd className="inline">{config.question_count}</dd>
             </div>
             <div>
-              <dt className="inline text-slate-500">Mode: </dt>
+              <dt className="inline text-ink-dim">Mode: </dt>
               <dd className="inline">{config.adaptive ? 'Adaptive (follow-ups, revisits weak areas)' : 'Fixed order, no follow-ups'}</dd>
             </div>
             <div>
-              <dt className="inline text-slate-500">Feedback: </dt>
+              <dt className="inline text-ink-dim">Feedback: </dt>
               <dd className="inline">At the end</dd>
             </div>
           </dl>
@@ -105,12 +107,21 @@ function PlanReview({ session }: { session: SessionView }) {
 
       {session.plan && (
         <Card>
-          <h2 className="font-semibold text-slate-900">Questions you will be asked</h2>
-          <ol className="mt-3 divide-y divide-slate-100">
+          <h2 className="font-display text-lg font-semibold text-ink">Questions you will be asked</h2>
+          <ol className="relative mt-5 space-y-1 before:absolute before:bottom-3 before:left-[0.95rem] before:top-3 before:w-px before:bg-gradient-to-b before:from-neon before:via-plasma before:to-flare before:opacity-50 before:content-['']">
             {session.plan.map((planned) => (
-              <li key={planned.sequence} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span className="text-slate-600">
-                  <span className="mr-2 text-slate-400">{planned.sequence}.</span>
+              <li
+                key={planned.sequence}
+                className="group relative flex items-center justify-between gap-3 rounded-lg py-2 pl-11 pr-2 text-sm transition-colors hover:bg-white/[0.03]"
+              >
+                <span
+                  aria-hidden
+                  className="absolute left-2 flex h-4 w-4 items-center justify-center rounded-full border border-neon/60 bg-void shadow-[0_0_10px_rgba(45,226,255,0.5)] transition-transform group-hover:scale-125"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-neon" />
+                </span>
+                <span className="text-ink-soft">
+                  <span className="mr-2 font-mono text-xs text-ink-faint">{planned.sequence}.</span>
                   {planned.competency}
                 </span>
                 <Badge tone="violet">{styleLabel(planned.question_type)}</Badge>
@@ -127,7 +138,7 @@ function PlanReview({ session }: { session: SessionView }) {
         {confirmed ? (
           <span />
         ) : (
-          <Link to={`/sessions/${session.id}/configure`} className="text-sm text-slate-600 hover:text-slate-900">
+          <Link to={`/sessions/${session.id}/configure`} className={quietLinkClass}>
             ← Change settings
           </Link>
         )}

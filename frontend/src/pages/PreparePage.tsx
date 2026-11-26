@@ -8,7 +8,7 @@ import { browserSpeaker, canUseBrowserVoice, type Speaker } from '../call/speake
 import ScopeFields, { type DraftErrors } from '../components/ScopeFields'
 import { Alert, Button, Card, PageTitle, Spinner } from '../components/ui'
 import { pathForSession } from '../lib/sessionRoutes'
-import { inputClass } from '../lib/styles'
+import { inputClass, quietLinkClass } from '../lib/styles'
 import { type Draft, draftFromContext, toContext, validateDraft } from '../lib/topicForm'
 import { useLoad } from '../lib/useLoad'
 
@@ -48,7 +48,7 @@ function PrepareSession({ id }: { id: string }) {
     id,
   )
 
-  if (loaded.loading) return <p className="text-slate-500">Loading…</p>
+  if (loaded.loading) return <p className="text-ink-dim">Loading…</p>
   if (loaded.error || !loaded.data) {
     return (
       <Alert title="Could not load this interview" action={<Button variant="secondary" onClick={loaded.reload}>Try again</Button>}>
@@ -100,12 +100,13 @@ function RequestForm({ sessionId, onSent }: { sessionId: string | null; onSent?:
   return (
     <section className="mx-auto max-w-2xl">
       <PageTitle
+        kicker="initialize · step 1 of 3"
         title="What do you want to practise?"
         subtitle={`Describe it in your own words. ${NAME} will ask a couple of quick questions to plan your interview.`}
       />
       <Card>
         <form className="space-y-4" onSubmit={submit} noValidate>
-          <label htmlFor="request" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="request" className="block font-mono text-xs tracking-[0.12em] text-neon">
             Your interview
           </label>
           <textarea
@@ -123,11 +124,11 @@ function RequestForm({ sessionId, onSent }: { sessionId: string | null; onSent?:
           {error && <Alert title="Could not start">{error}</Alert>}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="flex flex-wrap gap-4">
-              <Link to={created ? `/sessions/${created}/topic` : '/new/form'} className="text-sm text-slate-600 hover:text-slate-900">
+              <Link to={created ? `/sessions/${created}/topic` : '/new/form'} className={quietLinkClass}>
                 Fill in a form instead
               </Link>
               {!created && (
-                <Link to="/new/document" className="text-sm text-slate-600 hover:text-slate-900">
+                <Link to="/new/document" className={quietLinkClass}>
                   Use your own notes (PDF or TXT)
                 </Link>
               )}
@@ -145,13 +146,21 @@ function RequestForm({ sessionId, onSent }: { sessionId: string | null; onSent?:
 function Bubble({ entry }: { entry: PreparationMessage }) {
   const mine = entry.role === 'user'
   return (
-    <li className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+    <li className={`flex items-end gap-2.5 ${mine ? 'justify-end' : 'justify-start'}`}>
+      {!mine && (
+        <span aria-hidden className="relative mb-1 flex h-7 w-7 shrink-0 items-center justify-center">
+          <span className="absolute inset-0 rounded-full bg-neon/30 blur-md" />
+          <span className="relative h-5 w-5 rounded-full bg-[radial-gradient(circle_at_35%_30%,#ffffff,#2de2ff_35%,#8c5cff_75%)] shadow-[0_0_12px_#2de2ff]" />
+        </span>
+      )}
       <div
         className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-          mine ? 'bg-brand text-white shadow-md shadow-fuchsia-200' : 'border border-slate-200 bg-white text-slate-800 shadow-sm'
+          mine
+            ? 'rounded-br-sm border border-neon/40 bg-gradient-to-br from-neon/20 to-plasma/20 text-white shadow-[0_0_24px_-10px_rgba(45,226,255,0.7)]'
+            : 'rounded-bl-sm border border-line bg-white/[0.04] text-ink-soft'
         }`}
       >
-        <p className="mb-0.5 text-xs font-medium opacity-70">{mine ? 'You' : NAME}</p>
+        <p className={`mb-0.5 font-mono text-[0.65rem] uppercase tracking-[0.16em] ${mine ? 'text-neon' : 'text-plasma'}`}>{mine ? 'You' : NAME}</p>
         {entry.kind === 'skip' ? <p className="italic opacity-80">Skipped</p> : <p>{entry.content}</p>}
       </div>
     </li>
@@ -210,7 +219,7 @@ function Chat({ id, initial }: { id: string; initial: PreparationView }) {
   const busy = sending !== null
   return (
     <section className="mx-auto max-w-2xl space-y-5">
-      <PageTitle title={`Plan your interview with ${NAME}`} subtitle="A few quick questions, then you check the plan." />
+      <PageTitle kicker="briefing · live with maya" title={`Plan your interview with ${NAME}`} subtitle="A few quick questions, then you check the plan." />
       <Card className="space-y-4">
         <ol className="space-y-3" aria-label="Conversation">
           {view.messages.map((entry, index) => (
@@ -218,7 +227,7 @@ function Chat({ id, initial }: { id: string; initial: PreparationView }) {
           ))}
         </ol>
         {busy && (
-          <p className="flex items-center gap-2 text-sm text-slate-500" role="status">
+          <p className="flex items-center gap-2 text-sm text-ink-dim" role="status">
             <Spinner /> {NAME} is thinking…
           </p>
         )}
@@ -241,8 +250,8 @@ function Chat({ id, initial }: { id: string; initial: PreparationView }) {
           onEnough={() => send({ text: reply.trim(), enough: true })}
         />
         {!SILENT && canUseBrowserVoice() && (
-          <label className="flex items-center gap-2 text-xs text-slate-500">
-            <input type="checkbox" checked={voiceOn} onChange={(event) => toggleVoice(event.target.checked)} />
+          <label className="flex items-center gap-2 text-xs text-ink-dim">
+            <input type="checkbox" className="accent-[#2de2ff]" checked={voiceOn} onChange={(event) => toggleVoice(event.target.checked)} />
             Read {NAME}'s questions aloud
           </label>
         )}
@@ -306,8 +315,8 @@ function ReplyBox({
 
   const unanswered = !done && question === null
   return (
-    <form className="space-y-3 border-t border-slate-200 pt-4" onSubmit={submit}>
-      <label htmlFor="reply" className="block text-sm font-medium text-slate-700">
+    <form className="space-y-3 border-t border-line pt-5" onSubmit={submit}>
+      <label htmlFor="reply" className="block text-sm font-medium text-ink-soft">
         {done ? `Anything to change? Tell ${NAME}, or edit the plan below.` : unanswered ? 'Send your message again' : 'Your reply'}
       </label>
       <textarea
@@ -374,8 +383,9 @@ function ScopeEditor({ id, view }: { id: string; view: PreparationView }) {
     <Card>
       <form className="space-y-5" onSubmit={confirm} noValidate aria-label="Your interview plan">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">Your interview plan</h2>
-          <p className="mt-1 text-sm text-slate-500">Check it, change anything, then confirm. Nothing starts until you do.</p>
+          <p aria-hidden className="hud-label mb-2">mission brief</p>
+          <h2 className="font-display text-2xl font-semibold text-ink">Your interview plan</h2>
+          <p className="mt-1 text-sm text-ink-dim">Check it, change anything, then confirm. Nothing starts until you do.</p>
         </div>
         <ScopeFields
           draft={draft}

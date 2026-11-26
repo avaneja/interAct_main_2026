@@ -5,6 +5,7 @@ import type { Difficulty, InterviewConfig, QuestionCount, QuestionType, SessionV
 import { Alert, Button, Card, PageTitle } from '../components/ui'
 import { DIFFICULTIES, QUESTION_COUNTS, QUESTION_STYLES } from '../lib/labels'
 import { pathForSession } from '../lib/sessionRoutes'
+import { quietLinkClass } from '../lib/styles'
 import { useLoad } from '../lib/useLoad'
 
 const DEFAULT_CONFIG: InterviewConfig = {
@@ -16,17 +17,31 @@ const DEFAULT_CONFIG: InterviewConfig = {
 }
 
 const optionClass = (selected: boolean) =>
-  `flex h-full cursor-pointer flex-col rounded-2xl border-2 p-3.5 text-left transition ${
+  `relative flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border p-4 text-left transition-all duration-300 focus-within:ring-2 focus-within:ring-neon ${
     selected
-      ? 'border-violet-500 bg-gradient-to-br from-violet-50 to-fuchsia-50 shadow-md shadow-violet-200/60'
-      : 'border-slate-100 bg-white hover:border-violet-200 hover:shadow-sm'
+      ? 'border-neon/80 bg-gradient-to-br from-neon/[0.14] via-plasma/[0.08] to-transparent shadow-[0_0_0_1px_rgba(45,226,255,0.35),0_0_32px_-8px_rgba(45,226,255,0.55)]'
+      : 'border-line bg-white/[0.02] hover:-translate-y-0.5 hover:border-neon/40 hover:bg-white/[0.04]'
   }`
+
+/** The lock-on mark in the corner of a chosen option. */
+function Chosen({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`absolute right-3 top-3 flex h-4 w-4 items-center justify-center rounded-sm border transition-all duration-300 ${
+        on ? 'border-neon bg-neon shadow-[0_0_10px_#2de2ff]' : 'border-line-strong'
+      }`}
+    >
+      {on && <span className="h-1.5 w-1.5 bg-void" />}
+    </span>
+  )
+}
 
 export default function ConfigurePage() {
   const { id = '' } = useParams()
   const loaded = useLoad((signal) => api.getSession(id, signal), id)
 
-  if (loaded.loading) return <p className="text-slate-500">Loading…</p>
+  if (loaded.loading) return <p className="text-ink-dim">Loading…</p>
   if (loaded.error || !loaded.data) {
     return (
       <Alert title="Could not load this interview" action={<Button variant="secondary" onClick={loaded.reload}>Try again</Button>}>
@@ -60,11 +75,11 @@ function ConfigureForm({ session }: { session: SessionView }) {
 
   return (
     <section className="mx-auto max-w-3xl">
-      <PageTitle title="Interview settings" subtitle={`Topic: ${session.context?.topic ?? ''}`} />
+      <PageTitle kicker="calibrate · step 2 of 3" title="Interview settings" subtitle={`Topic: ${session.context?.topic ?? ''}`} />
       <form className="space-y-6" onSubmit={submit}>
         <Card>
           <fieldset>
-            <legend className="font-semibold text-slate-900">Question style</legend>
+            <legend className="font-display text-lg font-semibold text-ink">Question style</legend>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {QUESTION_STYLES.map((style) => (
                 <label key={style.value} className={optionClass(config.question_type === style.value)}>
@@ -76,9 +91,10 @@ function ConfigureForm({ session }: { session: SessionView }) {
                     checked={config.question_type === style.value}
                     onChange={() => setConfig((c) => ({ ...c, question_type: style.value as QuestionType }))}
                   />
-                  <span className="font-medium text-slate-900">{style.label}</span>
-                  <span className="mt-1 text-sm text-slate-600">{style.description}</span>
-                  <span className="mt-2 text-xs italic text-slate-400">“{style.example}”</span>
+                  <Chosen on={config.question_type === style.value} />
+                  <span className="font-medium text-ink">{style.label}</span>
+                  <span className="mt-1 text-sm text-ink-dim">{style.description}</span>
+                  <span className="mt-3 border-l border-neon/40 pl-2 font-mono text-[0.7rem] text-ink-faint">“{style.example}”</span>
                 </label>
               ))}
             </div>
@@ -87,7 +103,7 @@ function ConfigureForm({ session }: { session: SessionView }) {
 
         <Card>
           <fieldset>
-            <legend className="font-semibold text-slate-900">Difficulty</legend>
+            <legend className="font-display text-lg font-semibold text-ink">Difficulty</legend>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               {DIFFICULTIES.map((difficulty) => (
                 <label key={difficulty.value} className={optionClass(config.difficulty === difficulty.value)}>
@@ -99,8 +115,9 @@ function ConfigureForm({ session }: { session: SessionView }) {
                     checked={config.difficulty === difficulty.value}
                     onChange={() => setConfig((c) => ({ ...c, difficulty: difficulty.value as Difficulty }))}
                   />
-                  <span className="font-medium text-slate-900">{difficulty.label}</span>
-                  <span className="mt-1 text-sm text-slate-600">{difficulty.description}</span>
+                  <Chosen on={config.difficulty === difficulty.value} />
+                  <span className="font-medium text-ink">{difficulty.label}</span>
+                  <span className="mt-1 text-sm text-ink-dim">{difficulty.description}</span>
                 </label>
               ))}
             </div>
@@ -109,7 +126,7 @@ function ConfigureForm({ session }: { session: SessionView }) {
 
         <Card className="grid gap-6 sm:grid-cols-2">
           <fieldset>
-            <legend className="font-semibold text-slate-900">Number of questions</legend>
+            <legend className="font-display text-lg font-semibold text-ink">Number of questions</legend>
             <div className="mt-3 flex gap-2">
               {QUESTION_COUNTS.map((count) => (
                 <label key={count} className={`${optionClass(config.question_count === count)} items-center px-5`}>
@@ -121,21 +138,21 @@ function ConfigureForm({ session }: { session: SessionView }) {
                     checked={config.question_count === count}
                     onChange={() => setConfig((c) => ({ ...c, question_count: count as QuestionCount }))}
                   />
-                  <span className="font-semibold text-slate-900">{count}</span>
+                  <span className="font-display text-2xl font-semibold text-ink">{count}</span>
                 </label>
               ))}
             </div>
           </fieldset>
           <div>
-            <p className="font-semibold text-slate-900">Adaptive interview</p>
+            <p className="font-display text-lg font-semibold text-ink">Adaptive interview</p>
             <label className="mt-3 flex cursor-pointer items-start gap-3">
               <input
                 type="checkbox"
-                className="mt-1 h-4 w-4 accent-violet-600"
+                className="mt-1 h-4 w-4 shrink-0 accent-[#2de2ff]"
                 checked={config.adaptive}
                 onChange={(e) => setConfig((c) => ({ ...c, adaptive: e.target.checked }))}
               />
-              <span className="text-sm text-slate-600">
+              <span className="text-sm text-ink-dim">
                 The interviewer follows up when an answer is thin or incomplete (up to two per question), and comes back to
                 areas you answered weakly. Turn it off to get the planned questions in order, with no follow-ups.
               </span>
@@ -147,7 +164,7 @@ function ConfigureForm({ session }: { session: SessionView }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             to={session.input_model === 'DOCUMENT' ? `/sessions/${session.id}/document` : `/sessions/${session.id}/topic`}
-            className="text-sm text-slate-600 hover:text-slate-900"
+            className={quietLinkClass}
           >
             {session.input_model === 'DOCUMENT' ? '← Change topics' : '← Edit topic'}
           </Link>
