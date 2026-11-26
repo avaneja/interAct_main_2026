@@ -134,7 +134,10 @@ export function jsHarness(
     return out
   }
   const toArg = (value: unknown, kind: string | null) =>
-    kind === 'tree' ? buildTree(value as unknown[]) : kind === 'linked_list' ? buildList(value as unknown[]) : value
+    kind === 'tree' ? buildTree(value as unknown[])
+    : kind === 'linked_list' ? buildList(value as unknown[])
+    : kind === 'linked_lists' ? (value as unknown[][]).map(buildList)
+    : value
   const fromResult = (value: unknown, kind: string | null) =>
     kind === 'tree' ? treeValues(value as TreeNode | null)
     : kind === 'linked_list' ? listValues(value as ListNode | null)
@@ -274,6 +277,8 @@ def _list_values(head):
 
 
 def _to_arg(value, kind):
+    if kind == "linked_lists":
+        return [_build_list(item) for item in value]
     return _build_tree(value) if kind == "tree" else _build_list(value) if kind == "linked_list" else value
 
 

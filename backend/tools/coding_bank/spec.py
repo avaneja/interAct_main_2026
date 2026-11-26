@@ -13,7 +13,7 @@ from typing import Any
 
 LEVELS = ("beginner", "intermediate", "advanced")
 KINDS = ("function", "design")
-TYPES = (None, "tree", "linked_list")
+TYPES = (None, "tree", "linked_list", "linked_lists")
 COMPARES = ("exact", "any_order", "any_order_nested")
 
 

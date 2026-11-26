@@ -4,7 +4,7 @@ same, in Python and JavaScript, so a value means the same thing everywhere.
 
 - A binary tree is its level order with null for a missing child, trailing nulls dropped:
   [1, 2, 3, null, 4] is 1 with children 2 and 3, and 4 as the right child of 2.
-- A linked list is its values in order: [1, 2, 3].
+- A linked list is its values in order: [1, 2, 3]; "linked_lists" is a list of them.
 """
 
 from collections import deque
@@ -81,6 +81,8 @@ def list_values(head: ListNode | None) -> list[Any]:
 
 
 def to_arg(value: Any, kind: str | None) -> Any:
+    if kind == "linked_lists":
+        return [build_list(item) for item in value]
     return build_tree(value) if kind == "tree" else build_list(value) if kind == "linked_list" else value
 
 

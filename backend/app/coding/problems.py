@@ -108,7 +108,7 @@ class Problem:
 
     def _notes(self, language: str) -> str:
         kinds = {*self.types, self.returns}
-        tree, linked = ("tree" in kinds), ("linked_list" in kinds)
+        tree, linked = ("tree" in kinds), bool(kinds & {"linked_list", "linked_lists"})
         if language == "python":
             return (_TREE_PY if tree else "") + (_LIST_PY if linked else "")
         return (_TREE_JS if tree else "") + (_LIST_JS if linked else "")
