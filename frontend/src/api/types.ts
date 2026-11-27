@@ -339,3 +339,24 @@ export interface JobView {
   result: Record<string, unknown> | null
   error: string | null
 }
+
+/** Practice outside an interview: the coding bank by topic and level. */
+export interface PracticeTopic {
+  topic: string
+  name: string
+  counts: Record<Difficulty, number>
+}
+
+export interface PracticeProblemSummary {
+  id: string
+  title: string
+  topic: string
+  difficulty: Difficulty
+  tags: string[]
+}
+
+export interface PracticeCheck {
+  passed: number
+  total: number
+  results: { passed: boolean; error: string | null; ms: number | null }[]
+}

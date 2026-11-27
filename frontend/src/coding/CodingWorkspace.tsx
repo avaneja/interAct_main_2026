@@ -51,6 +51,11 @@ export interface CodingWorkspaceProps {
   sending: boolean
   error?: string | null
   onSubmit: (code: CodeSubmission, explanation: string) => void
+  /** Show the box for explaining the approach (interviews only). */
+  explain?: boolean
+  submitLabel?: string
+  /** Shown under the results, for example the hidden-test verdict in practice. */
+  footer?: ReactNode
   runner?: Runner
   Editor?: ComponentType<CodeEditorProps>
 }
@@ -71,6 +76,9 @@ export default function CodingWorkspace({
   sending,
   error = null,
   onSubmit,
+  explain = true,
+  submitLabel = 'Submit solution',
+  footer,
   runner,
   Editor = LazyEditor,
 }: CodingWorkspaceProps) {
@@ -223,7 +231,7 @@ export default function CodingWorkspace({
               Run examples
             </Button>
             <Button disabled={busy} busy={running?.what === 'tests' || sending} onClick={() => void submit()}>
-              {sending ? 'Sending…' : 'Submit solution'}
+              {sending ? 'Sending…' : submitLabel}
             </Button>
           </div>
 
@@ -270,6 +278,8 @@ export default function CodingWorkspace({
             )}
           </div>
 
+          {footer}
+          {explain && (
           <label className="block">
             <span className="text-sm text-ink-dim">
               Tell {interviewerName} about your approach (optional): the idea, its time and space complexity, edge cases.
@@ -285,6 +295,7 @@ export default function CodingWorkspace({
               }}
             />
           </label>
+          )}
           {error && <Alert title="Could not send your solution">{error}</Alert>}
         </div>
       </div>

@@ -4,6 +4,8 @@ import Layout from './components/Layout.tsx'
 import ConfigurePage from './pages/ConfigurePage.tsx'
 import DocumentPage from './pages/DocumentPage.tsx'
 import HistoryPage from './pages/HistoryPage.tsx'
+import PracticePage from './pages/PracticePage.tsx'
+import PracticeProblemPage from './pages/PracticeProblemPage.tsx'
 import HomePage from './pages/HomePage.tsx'
 import CallPage from './pages/CallPage.tsx'
 import NotFoundPage from './pages/NotFoundPage.tsx'
@@ -28,6 +30,8 @@ export const routes: RouteObject[] = [
           { path: 'new/form', element: <TopicPage /> },
           { path: 'new/document', element: <DocumentPage /> },
           { path: 'history', element: <HistoryPage /> },
+          { path: 'practice', element: <PracticePage /> },
+          { path: 'practice/:id', element: <PracticeProblemPage /> },
           { path: 'sessions/:id/prepare', element: <PreparePage /> },
           { path: 'sessions/:id/topic', element: <TopicPage /> },
           { path: 'sessions/:id/document', element: <DocumentPage /> },

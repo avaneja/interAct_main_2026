@@ -113,6 +113,7 @@ export default function Layout() {
             </Link>
             <div className="flex flex-wrap items-center gap-1">
               <NavItem to="/new">New interview</NavItem>
+              <NavItem to="/practice">Practice</NavItem>
               <NavItem to="/history">History</NavItem>
               <Account />
             </div>

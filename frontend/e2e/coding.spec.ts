@@ -109,3 +109,23 @@ test('a coding problem: run the examples in JavaScript and Python, submit, and s
   await expect(correctness.getByText('3/3')).toBeVisible()
   await expect(correctness.getByText(/^Passed (\d+) of \1 hidden tests\.$/)).toBeVisible()
 })
+
+test('practice: browse to a tree problem, solve it in Python and pass every hidden test', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.goto('/')
+  expect((await page.request.post('/api/v1/auth/dev/login')).status()).toBe(204)
+  await page.goto('/practice')
+  await page.getByRole('button', { name: /^Trees/ }).click()
+  await page.getByRole('button', { name: 'Beginner' }).click()
+  await page.getByRole('link', { name: /Maximum Depth of a Binary Tree/ }).click()
+
+  const workspace = page.getByRole('region', { name: 'Coding problem: Maximum Depth of a Binary Tree' })
+  await expect(workspace).toBeVisible()
+  // The starter code describes TreeNode; the function gets real nodes.
+  await expect(page.locator('.cm-content')).toContainText('class TreeNode')
+  await replaceCode(page, 'def max_depth(root):\n    return 1 + max(max_depth(root.left), max_depth(root.right)) if root else 0\n')
+  await workspace.getByRole('button', { name: 'Run examples' }).click()
+  await expect(workspace.getByText(/^(\d+) of \1 examples passed$/)).toBeVisible({ timeout: 90_000 })
+  await workspace.getByRole('button', { name: 'Check against hidden tests' }).click()
+  await expect(workspace.getByText(/^Accepted: Passed (\d+) of \1 hidden tests$/)).toBeVisible({ timeout: 60_000 })
+})
