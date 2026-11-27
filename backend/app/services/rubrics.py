@@ -111,9 +111,58 @@ REASONING = RubricSpec(
     ),
 )
 
-RUBRICS: tuple[RubricSpec, ...] = (RECALL, REASONING)
+# Coding problems: correctness is set from the hidden tests, never by a model (see app/coding/judge.py).
+TESTS_PASSED = Criterion(
+    name="correctness",
+    description="The code returns the right answer on the hidden tests.",
+    levels=(
+        "passes no tests, or no code was written",
+        "passes fewer than half of the tests",
+        "passes half or more of the tests, but not all",
+        "passes every test",
+    ),
+)
+
+CODING = RubricSpec(
+    name="coding",
+    version="1",
+    criteria=(
+        TESTS_PASSED,
+        Criterion(
+            name="approach",
+            description="The approach is sound, and its time and space cost and edge cases are understood.",
+            levels=(
+                "no clear or workable approach",
+                "a workable approach, but its cost or edge cases are not explained",
+                "a sound approach whose time and space cost and edge cases are explained",
+            ),
+        ),
+        Criterion(
+            name="code_quality",
+            description="The code is clear: good names, simple structure, no needless repetition.",
+            levels=(
+                "hard to follow",
+                "works but is unclear in places",
+                "clear and well structured",
+            ),
+        ),
+    ),
+)
+
+RUBRICS: tuple[RubricSpec, ...] = (RECALL, REASONING, CODING)
 
 
 def rubric_for(question_type: QuestionType) -> RubricSpec:
-    """Direct questions test recall; every other style also tests reasoning."""
+    """Direct questions test recall; coding problems have their own rubric; every other style also tests reasoning."""
+    if question_type is QuestionType.CODING:
+        return CODING
     return RECALL if question_type is QuestionType.DIRECT else REASONING
+
+
+def tests_score(passed: int, total: int) -> int:
+    """The correctness score (0 to 3) a coding answer earns from its hidden tests."""
+    if total == 0 or passed == 0:
+        return 0
+    if passed == total:
+        return 3
+    return 2 if passed * 2 >= total else 1

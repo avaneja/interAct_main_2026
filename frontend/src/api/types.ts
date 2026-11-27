@@ -17,6 +17,8 @@ export type QuestionType =
   | 'CASE_BASED'
   | 'SCENARIO_BASED'
   | 'APPLICATION'
+  /** A problem from the coding bank, solved in the editor; never a configured style. */
+  | 'CODING'
   | 'MIXED'
 
 export type Difficulty = 'beginner' | 'intermediate' | 'advanced'
@@ -40,6 +42,8 @@ export interface InterviewConfig {
   adaptive: boolean
   feedback_timing: 'END'
   avatar_key?: string | null
+  /** How many of the questions are coding problems (0 to 3), spread through the interview. */
+  coding_questions?: number
 }
 
 export interface PlannedQuestion {
@@ -74,6 +78,46 @@ export interface QuestionView {
   prompt: string
   source_chunk_ids: string[]
   grounding_status: 'VERIFIED' | 'FLAGGED' | 'NOT_APPLICABLE'
+  /** Planned coding questions only: the problem to solve in the editor. */
+  coding?: CodingProblem | null
+}
+
+export type CodingLanguage = 'python' | 'javascript'
+
+/** A coding problem as the client sees it: the hidden tests' inputs, never their expected outputs. */
+export interface CodingProblem {
+  id: string
+  title: string
+  difficulty: Difficulty
+  tags: string[]
+  statement: string
+  constraints: string[]
+  /** 'design': write a class; each test is [operations, arguments], like LeetCode's design problems. */
+  kind: 'function' | 'design'
+  params: string[]
+  /** Per parameter: 'tree' or 'linked_list' (passed as TreeNode / ListNode), or null. */
+  types: (string | null)[]
+  returns: string | null
+  compare: 'exact' | 'any_order' | 'any_order_nested'
+  methods: { name: string; params: string[] }[]
+  function: Record<CodingLanguage, string>
+  starter: Record<CodingLanguage, string>
+  examples: { args: unknown[]; expected: unknown; explanation: string | null }[]
+  hidden_inputs: unknown[][]
+  time_limit_ms: number
+}
+
+/** One test as the browser ran it: the function's return value as JSON, or the error. */
+export interface TestRun {
+  output: string | null
+  error: string | null
+  ms: number | null
+}
+
+export interface CodeSubmission {
+  language: CodingLanguage
+  source: string
+  results: TestRun[]
 }
 
 export interface AnswerResult {
@@ -174,6 +218,15 @@ export interface QuestionReport {
   }
   /** Document interviews: the candidate's points the document supports, and those beyond it. */
   document_points?: { supported: SourcedPoint[]; outside: SourcedPoint[] }
+  /** Coding problems: the code, its hidden-test result and similar problems to practise. */
+  coding?: {
+    problem: { id: string; title: string; tags: string[] }
+    language: CodingLanguage | null
+    source: string | null
+    tests_passed: number
+    tests_total: number
+    practice: { name: string; rating: number; url: string }[]
+  }
 }
 
 export interface SourcedPoint {
@@ -285,4 +338,25 @@ export interface JobView {
   document_id: string | null
   result: Record<string, unknown> | null
   error: string | null
+}
+
+/** Practice outside an interview: the coding bank by topic and level. */
+export interface PracticeTopic {
+  topic: string
+  name: string
+  counts: Record<Difficulty, number>
+}
+
+export interface PracticeProblemSummary {
+  id: string
+  title: string
+  topic: string
+  difficulty: Difficulty
+  tags: string[]
+}
+
+export interface PracticeCheck {
+  passed: number
+  total: number
+  results: { passed: boolean; error: string | null; ms: number | null }[]
 }

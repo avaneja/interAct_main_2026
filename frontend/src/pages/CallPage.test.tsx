@@ -5,6 +5,7 @@ import { ApiError, api } from '../api/client'
 import {
   WARM_UP_QUESTION,
   WRAP_UP_LINE,
+  codingIntroLine,
   fillerLine,
   goodbyeLine,
   greetingLine,
@@ -39,6 +40,22 @@ vi.mock('../call/recognition', async (importOriginal) => ({
   canRecognizeSpeech: () => false,
 }))
 
+// No Web Workers or CodeMirror in the test DOM: code "runs" instantly, in a plain text box.
+const runs = vi.hoisted(() => [] as { functionName: string; tests: unknown[][] }[])
+vi.mock('../coding/runner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../coding/runner')>()),
+  warmUpPython: () => {},
+  createRunner: () => async (request: { functionName: string; tests: unknown[][] }) => {
+    runs.push(request)
+    return request.tests.map(() => ({ output: '[0,1]', error: null, ms: 1, printed: '' }))
+  },
+}))
+vi.mock('../coding/CodeEditor', () => ({
+  default: ({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) => (
+    <textarea aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} />
+  ),
+}))
+
 const mockedApi = api as unknown as MockedApi
 const first = makeQuestion()
 const second = makeQuestion({
@@ -50,6 +67,19 @@ const followUp = makeQuestion({
   lead_in: 'You said each process has its own memory.',
 })
 const last = makeQuestion({ id: 'q-5', sequence: 5, prompt: 'Design a scheduler for a phone.' })
+const coding = makeQuestion({
+  id: 'q-3', sequence: 3, type: 'CODING', competency: 'Coding problem', prompt: 'Coding problem: Pair With a Target Sum.',
+  lead_in: 'Nice reasoning on scheduling.',
+  coding: {
+    id: 'pair-with-sum', title: 'Pair With a Target Sum', difficulty: 'beginner', tags: ['hashing'],
+    statement: 'Return the positions of two numbers that add up to `target`.', constraints: ['2 ≤ len(nums)'],
+    params: ['nums', 'target'],
+    kind: 'function', types: [null, null], returns: null, compare: 'exact', methods: [], function: { python: 'pair_with_sum', javascript: 'pairWithSum' },
+    starter: { python: 'def pair_with_sum(nums, target):\n    pass\n', javascript: 'function pairWithSum(nums, target) {\n}\n' },
+    examples: [{ args: [[4, 4], 8], expected: [0, 1], explanation: null }],
+    hidden_inputs: [[[1, 2], 3], [[5, 6], 11]], time_limit_ms: 10_000,
+  },
+})
 const modelDown = new ApiError(503, 'The model could not generate the question. Nothing was scored or created; try again.')
 
 function atQuestion(question = first, session = makeSession({ questions_answered: question.sequence - 1 })) {
@@ -126,7 +156,7 @@ describe('the interview call', () => {
     expect(mockedApi.submitAnswer).toHaveBeenCalledWith('s-1', 'q-1', 'A process is a running program.', {
       answer_seconds: expect.any(Number),
       spoken: false,
-    })
+    }, undefined)
     await vi.waitFor(() =>
       expect(spoken.slice(-3)).toEqual([fillerLine(2), 'Good point about memory. Now, paging.', second.prompt]))
     expect(screen.getByText('Question 2 of 5')).toBeInTheDocument()
@@ -321,5 +351,29 @@ describe('the interview call', () => {
     const router = renderApp('/sessions/s-1/interview')
 
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s-1/report'))
+  })
+
+  it('opens the code editor for a coding problem and sends the code with its test results', async () => {
+    atQuestion(coding)
+    mockedApi.submitAnswer.mockResolvedValue({ state: 'IN_PROGRESS', next_question: last, completed: false, reaction: null })
+    const { user } = await joinCall()
+
+    expect(await screen.findByRole('heading', { name: 'Pair With a Target Sum' })).toBeInTheDocument()
+    await vi.waitFor(() => expect(spoken).toContain(codingIntroLine('Pair With a Target Sum')))
+    expect(spoken).not.toContain(coding.prompt)
+    await user.type(screen.getByLabelText(/Tell Maya about your approach/), 'Two nested loops.')
+    await user.click(screen.getByRole('button', { name: 'Submit solution' }))
+
+    await vi.waitFor(() => expect(mockedApi.submitAnswer).toHaveBeenCalled())
+    const [, questionId, text, , code] = mockedApi.submitAnswer.mock.calls[0]
+    expect([questionId, text]).toEqual(['q-3', 'Two nested loops.'])
+    expect(code).toEqual({
+      language: 'python',
+      source: coding.coding!.starter.python,
+      results: [{ output: '[0,1]', error: null, ms: 1 }, { output: '[0,1]', error: null, ms: 1 }],
+    })
+    expect(runs.at(-1)).toMatchObject({ functionName: 'pair_with_sum', tests: coding.coding!.hidden_inputs })
+    await vi.waitFor(() => expect(spoken).toContain(last.prompt))
+    expect(screen.queryByRole('heading', { name: 'Pair With a Target Sum' })).not.toBeInTheDocument()
   })
 })

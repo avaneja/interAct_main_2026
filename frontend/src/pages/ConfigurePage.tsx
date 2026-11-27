@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { ApiError, api } from '../api/client'
 import type { Difficulty, InterviewConfig, QuestionCount, QuestionType, SessionView } from '../api/types'
 import { Alert, Button, Card, PageTitle } from '../components/ui'
-import { DIFFICULTIES, QUESTION_COUNTS, QUESTION_STYLES } from '../lib/labels'
+import { CODING_COUNTS, DIFFICULTIES, QUESTION_COUNTS, QUESTION_STYLES, looksLikeCoding } from '../lib/labels'
 import { pathForSession } from '../lib/sessionRoutes'
 import { quietLinkClass } from '../lib/styles'
 import { useLoad } from '../lib/useLoad'
@@ -56,7 +56,9 @@ export default function ConfigurePage() {
 
 function ConfigureForm({ session }: { session: SessionView }) {
   const navigate = useNavigate()
-  const [config, setConfig] = useState<InterviewConfig>(session.config ?? DEFAULT_CONFIG)
+  const [config, setConfig] = useState<InterviewConfig>(
+    () => session.config ?? { ...DEFAULT_CONFIG, coding_questions: looksLikeCoding(session.context?.topic ?? '') ? 1 : 0 },
+  )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -159,6 +161,32 @@ function ConfigureForm({ session }: { session: SessionView }) {
               </span>
             </label>
           </div>
+        </Card>
+
+        <Card>
+          <fieldset>
+            <legend className="font-display text-lg font-semibold text-ink">Coding problems</legend>
+            <p className="mt-1 text-sm text-ink-dim">
+              Some questions can be coding problems. A code editor opens during the call with the problem and its
+              examples. Write a solution in Python or JavaScript and talk through your approach. Your code runs in your
+              browser and is checked against hidden tests.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {CODING_COUNTS.map((count) => (
+                <label key={count} className={`${optionClass((config.coding_questions ?? 0) === count)} items-center px-5`}>
+                  <input
+                    type="radio"
+                    name="coding_questions"
+                    value={count}
+                    className="sr-only"
+                    checked={(config.coding_questions ?? 0) === count}
+                    onChange={() => setConfig((c) => ({ ...c, coding_questions: count }))}
+                  />
+                  <span className="font-display text-lg font-semibold text-ink">{count === 0 ? 'None' : count}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
         </Card>
 
         {error && <Alert title="Could not save your settings">{error}</Alert>}

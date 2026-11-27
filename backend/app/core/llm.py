@@ -52,7 +52,7 @@ class LLMClient(Protocol):
 ROUTES: dict[str, frozenset[str]] = {
     "conversation": frozenset({"interviewer_turn", "warm_up", "closing", "prepare_turn"}),
     "questions": frozenset({"generate_question", "generate_document_question", "classify_style", "suggest_subtopics"}),
-    "grading": frozenset({"evaluate_answer", "evaluate_document_answer"}),
+    "grading": frozenset({"evaluate_answer", "evaluate_document_answer", "evaluate_code"}),
     "documents": frozenset({"map_topics"}),
 }
 
@@ -151,6 +151,9 @@ class FakeLLM:
         if request.purpose == "classify_style":
             # The fake always agrees, so tests queue a reply to simulate a mismatch.
             return {"style": hints["question_type"], "reason": "Fake style check."}
+        if request.purpose == "evaluate_code":
+            # The usual fake grade, on the code and explanation together.
+            return self._default_reply(LLMRequest("evaluate_answer", "", "", request.hints))
         if request.purpose == "evaluate_document_answer":
             # The usual fake grade; the answer's first sentence counts as a point the document supports.
             reply = self._default_reply(LLMRequest("evaluate_answer", "", "", request.hints))

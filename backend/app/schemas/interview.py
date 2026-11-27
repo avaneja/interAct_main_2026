@@ -8,7 +8,7 @@ bodies.
 """
 
 import uuid
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
@@ -88,6 +88,14 @@ class InterviewConfig(ClientInput):
     adaptive: bool = True
     feedback_timing: Literal["END"] = "END"
     avatar_key: AvatarKey | None = None
+    # How many of the questions are coding problems, solved in the editor (spread through the interview).
+    coding_questions: int = Field(default=0, ge=0, le=3)
+
+    @model_validator(mode="after")
+    def check_style(self) -> Self:
+        if self.question_type is QuestionType.CODING:
+            raise ValueError("coding problems are chosen with coding_questions, not as the question style")
+        return self
 
 
 class AnswerKey(LLMOutput):
@@ -198,6 +206,29 @@ class QuestionView(BaseModel):
     prompt: str
     source_chunk_ids: list[uuid.UUID]
     grounding_status: GroundingStatus
+    # A coding problem to solve in the editor (planned coding questions only): statement, examples,
+    # starter code and the hidden tests' inputs; never their expected outputs.
+    coding: dict[str, Any] | None = None
+
+
+class TestRun(BaseModel):
+    """One hidden test as the browser ran it: what the function returned, as JSON, or the error."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    output: Annotated[str, StringConstraints(max_length=400_000)] | None = None
+    error: Annotated[str, StringConstraints(max_length=500)] | None = None
+    ms: float | None = Field(default=None, ge=0)
+
+
+class CodeSubmission(BaseModel):
+    """The candidate's solution to a coding problem, with the browser's results on the hidden tests."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    language: Literal["python", "javascript"]
+    source: Annotated[str, StringConstraints(max_length=20_000)]
+    results: list[TestRun] = Field(default_factory=list, max_length=50)
 
 
 class CriterionScore(LLMOutput):

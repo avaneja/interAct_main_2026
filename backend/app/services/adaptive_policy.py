@@ -64,6 +64,11 @@ def next_competency(plan: Sequence[str], history: Sequence[tuple[str, float]]) -
     return min(planned, key=lambda name: (coverage[name], asked[name], planned.index(name)))
 
 
+def explains_too_little(explanation: str) -> bool:
+    """A coding answer's explanation that is missing or too short to show the reasoning behind the code."""
+    return _words(explanation) < THIN_WORDS
+
+
 def needs_rule_follow_up(reply: str) -> bool:
     """A reply that says something, but too little to show what the candidate knows."""
     return (

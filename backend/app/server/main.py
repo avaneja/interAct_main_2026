@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.routes import auth, documents, sessions
+from app.routes import auth, documents, practice, sessions
 from app.core.config import get_settings
 from app.server.frontend import serve_frontend
 from app.server.cookies import add_session_cookie
@@ -15,6 +15,7 @@ app.include_router(auth.router)
 app.include_router(sessions.router)
 app.include_router(documents.router)
 app.include_router(documents.jobs_router)
+app.include_router(practice.router)
 
 ERROR_STATUS = {
     interview.NotFound: status.HTTP_404_NOT_FOUND,

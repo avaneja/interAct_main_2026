@@ -34,7 +34,14 @@ export const QUESTION_STYLES: { value: QuestionType; label: string; description:
   },
 ]
 
-export const styleLabel = (type: QuestionType) => QUESTION_STYLES.find((s) => s.value === type)?.label ?? type
+export const styleLabel = (type: QuestionType) =>
+  type === 'CODING' ? 'Coding problem' : (QUESTION_STYLES.find((s) => s.value === type)?.label ?? type)
+
+/** A topic that sounds like a coding interview starts with one coding problem selected. */
+export const looksLikeCoding = (topic: string) =>
+  /\b(coding|code|dsa|algorithms?|data structures?|leetcode|programming|competitive|software engineer\w*|sde)\b/i.test(topic)
+
+export const CODING_COUNTS = [0, 1, 2, 3] as const
 
 export const DIFFICULTIES: { value: Difficulty; label: string; description: string }[] = [
   { value: 'beginner', label: 'Beginner', description: 'Core ideas, no edge cases.' },

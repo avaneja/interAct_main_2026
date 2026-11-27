@@ -117,6 +117,8 @@ export interface CallStageProps {
   stageRef?: RefObject<HTMLDivElement | null>
   fullScreen?: boolean
   onToggleFullScreen?: () => void
+  /** A coding problem's editor: it takes the main area, and the call moves to a side column. */
+  workspace?: ReactNode
 }
 
 /**
@@ -138,9 +140,45 @@ export default function CallStage({
   stageRef,
   fullScreen = false,
   onToggleFullScreen = () => {},
+  workspace,
 }: CallStageProps) {
   const fallbackRef = useRef<HTMLDivElement>(null)
   const inCall = mode === 'call'
+  const captionLine = inCall && captionsOn && caption && caption.text && (
+    <p
+      className={`surface mx-auto w-full max-w-3xl text-ink ${workspace ? 'px-3 py-2 text-sm leading-snug' : 'px-5 py-3 text-center text-base leading-relaxed'}`}
+      aria-live="polite"
+    >
+      <span className={`mr-2 font-mono text-xs uppercase tracking-[0.16em] ${caption.who === 'you' ? 'text-flare' : 'text-neon'}`}>
+        {caption.who === 'you' ? 'You' : 'Interviewer'}:
+      </span>
+      {caption.text}
+    </p>
+  )
+
+  if (inCall && workspace) {
+    return (
+      <div
+        ref={stageRef ?? fallbackRef}
+        className="flex flex-col gap-4 data-[full]:h-screen data-[full]:overflow-auto data-[full]:bg-void data-[full]:p-4"
+        data-full={fullScreen || undefined}
+      >
+        {header}
+        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+          <div className="coding-pop min-h-0">{workspace}</div>
+          <div className="flex min-h-0 flex-col gap-3">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+              <div className="h-32 lg:h-36">{self}</div>
+              <div className="h-32 lg:h-36">{interviewer}</div>
+            </div>
+            {captionLine}
+            {panel}
+          </div>
+        </div>
+        {controls && <ControlBar controls={controls} fullScreen={fullScreen} onToggleFullScreen={onToggleFullScreen} />}
+      </div>
+    )
+  }
 
   return (
     <div
@@ -155,14 +193,7 @@ export default function CallStage({
             <div className="aspect-video sm:aspect-auto sm:h-[min(50vh,28rem)]">{self}</div>
             <div className="aspect-video sm:aspect-auto sm:h-[min(50vh,28rem)]">{interviewer}</div>
           </div>
-          {inCall && captionsOn && caption && caption.text && (
-            <p className="surface mx-auto w-full max-w-3xl px-5 py-3 text-center text-base leading-relaxed text-ink" aria-live="polite">
-              <span className={`mr-2 font-mono text-xs uppercase tracking-[0.16em] ${caption.who === 'you' ? 'text-flare' : 'text-neon'}`}>
-                {caption.who === 'you' ? 'You' : 'Interviewer'}:
-              </span>
-              {caption.text}
-            </p>
-          )}
+          {captionLine}
         </div>
         <div className="min-h-0">{panel}</div>
       </div>

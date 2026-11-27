@@ -2,6 +2,8 @@ import type {
   AnswerResult,
   ChatReply,
   ChatStage,
+  CodeSubmission,
+  CodingProblem,
   DeliverySignals,
   DocumentSummary,
   DocumentView,
@@ -10,6 +12,9 @@ import type {
   InterviewContext,
   JobView,
   Me,
+  PracticeCheck,
+  PracticeProblemSummary,
+  PracticeTopic,
   PreparationView,
   PrepareTurn,
   QuestionView,
@@ -128,8 +133,15 @@ export const api = {
   start: (id: string) => request<QuestionView>('POST', session(id, 'start')),
   currentQuestion: (id: string, signal?: AbortSignal) =>
     request<QuestionView>('GET', session(id, 'current-question'), undefined, signal),
-  submitAnswer: (id: string, questionId: string, text: string, delivery?: DeliverySignals) =>
-    request<AnswerResult>('POST', session(id, 'answers'), { question_id: questionId, text, delivery }),
+  practiceTopics: (signal?: AbortSignal) => request<PracticeTopic[]>('GET', '/practice/topics', undefined, signal),
+  practiceProblems: (topic: string | null, signal?: AbortSignal) =>
+    request<PracticeProblemSummary[]>('GET', `/practice/problems${topic ? `?topic=${encodeURIComponent(topic)}` : ''}`, undefined, signal),
+  practiceProblem: (id: string, signal?: AbortSignal) =>
+    request<CodingProblem & { topic: string }>('GET', `/practice/problems/${encodeURIComponent(id)}`, undefined, signal),
+  practiceCheck: (id: string, code: CodeSubmission) =>
+    request<PracticeCheck>('POST', `/practice/problems/${encodeURIComponent(id)}/check`, code),
+  submitAnswer: (id: string, questionId: string, text: string, delivery?: DeliverySignals, code?: CodeSubmission) =>
+    request<AnswerResult>('POST', session(id, 'answers'), { question_id: questionId, text, delivery, code }),
   retry: (id: string) => request<AnswerResult>('POST', session(id, 'retry')),
   chat: (id: string, stage: ChatStage, text: string) => request<ChatReply>('POST', session(id, 'chat'), { stage, text }),
   pause: (id: string) => request<SessionView>('POST', session(id, 'pause')),

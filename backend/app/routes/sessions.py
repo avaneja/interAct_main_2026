@@ -26,7 +26,8 @@ from app.schemas.api import (
 )
 from app.services import interview as svc
 from app.services import preparation
-from app.services.question_styles import competency_for, mix_plan
+from app.models.enums import QuestionType as _QuestionType
+from app.services.question_styles import coding_slots, competency_for, mix_plan
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
 logger = logging.getLogger(__name__)
@@ -57,11 +58,14 @@ def _plan(session: InterviewSession) -> list[PlannedQuestion] | None:
         config = InterviewConfig.model_validate(session.config_json)
     except ValidationError:
         return None
+    coding = coding_slots(config.question_count, config.coding_questions)
     return [
         PlannedQuestion(
             sequence=sequence,
-            question_type=question_type,
-            competency=competency_for(context.topic, context.subtopics, sequence),
+            question_type=_QuestionType.CODING if sequence in coding else question_type,
+            competency=svc.CODING_COMPETENCY if sequence in coding else competency_for(
+                context.topic, context.subtopics, sequence
+            ),
         )
         for sequence, question_type in enumerate(mix_plan(config.question_type, config.question_count), start=1)
     ]
@@ -172,7 +176,7 @@ def submit_answer(
     session_id: uuid.UUID, body: AnswerSubmit, db: DbSession, user: CurrentUser, llm: LLM, background: BackgroundTasks
 ) -> AnswerResult:
     result = _answer_result(
-        svc.submit_answer(db, user, session_id, body.question_id, body.text, llm, delivery=body.delivery)
+        svc.submit_answer(db, user, session_id, body.question_id, body.text, llm, delivery=body.delivery, code=body.code)
     )
     _prepare_next(db, session_id, llm, background)
     return result
